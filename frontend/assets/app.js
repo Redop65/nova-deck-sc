@@ -1,3 +1,9 @@
+import { createApiClient } from "./core/api.js";
+import { createActionClient } from "./core/actions.js";
+import { createPreferences } from "./core/preferences.js";
+import { createCommandFeedback } from "./core/feedback.js";
+import { colors, themes, customIconPattern, slugify, actionType, intervalRangeLabel, parseAfkRange } from "./core/utils.js";
+
 const state = {
   profiles: [], activeProfile: "default", pages: [], activePage: null,
   forceTestMode: false, editingId: null, editingProfile: null,
@@ -5,9 +11,12 @@ const state = {
   deckEditMode: false, cockpitMode: false, configWarnings: [],
   configRevision: null, editingRevision: null,
 };
-const colors = new Set(["cyan", "blue", "violet", "amber", "orange", "green", "red"]);
-const themes = new Set(["dark-default", "space-blue", "amber-cockpit", "red-alert", "industrial-mining"]);
-const customIconPattern = /^assets\/icons\/[A-Za-z0-9][A-Za-z0-9._-]*\.(svg|png|webp|jpe?g)$/i;
+const preferences = createPreferences(localStorage);
+const { requestJson, requestDownload } = createApiClient({
+  getRevision: () => state.configRevision,
+  onRevision: (revision) => { state.configRevision = revision; },
+});
+const actionClient = createActionClient({ requestJson });
 
 const grid = document.querySelector("#button-grid");
 const nav = document.querySelector("#page-nav");
@@ -39,6 +48,8 @@ const telemetryProfile = document.querySelector("#telemetry-profile");
 const telemetryModule = document.querySelector("#telemetry-module");
 const telemetryButtons = document.querySelector("#telemetry-buttons");
 const telemetryMode = document.querySelector("#telemetry-mode");
+const commandFeedback = createCommandFeedback({ log, logText, toast });
+const { writeLog, showToast } = commandFeedback;
 
 document.querySelector("#open-editor").addEventListener("click", toggleDeckEditMode);
 document.querySelector("#close-editor").addEventListener("click", () => setEditorMode(false));
@@ -86,13 +97,13 @@ profileSelect.addEventListener("change", async () => {
   }
 });
 
-testToggle.checked = localStorage.getItem("nova-deck-test") === "true";
+testToggle.checked = preferences.getBoolean("test");
 testToggle.addEventListener("change", async () => {
   if (testToggle.checked) {
     testToggle.disabled = true;
     try {
       if (window.confirm("TEST MODE bloqueará las nuevas acciones de este dispositivo. ¿Detener también AFK y cancelar las acciones pendientes del PC? Afectará a todos los dispositivos y no se reanudarán automáticamente.")) {
-        await requestJson("/api/actions/cancel", { method: "POST" });
+        await actionClient.cancelPending();
         await syncAfkStatus();
         writeLog("TEST MODE // SHARED ACTIONS STOPPED", "success");
       } else {
@@ -106,24 +117,13 @@ testToggle.addEventListener("change", async () => {
       testToggle.disabled = state.forceTestMode;
     }
   }
-  localStorage.setItem("nova-deck-test", testToggle.checked);
+  preferences.set("test", testToggle.checked);
   if (!testToggle.checked) writeLog("LIVE MODE SELECTED // EXPLICIT NEW ACTIONS ONLY; NO AUTOMATIC RESUME");
   const activePage = state.pages.find((page) => page.id === state.activePage);
   renderTelemetry(activePage);
 });
-applyCockpitMode(localStorage.getItem("nova-deck-cockpit") === "true", false);
+applyCockpitMode(preferences.getBoolean("cockpit"), false);
 updateFullscreenControl();
-
-function writeLog(message, type = "") {
-  log.className = `command-log ${type}`;
-  logText.textContent = message;
-}
-
-function showToast(message) {
-  toast.textContent = message;
-  toast.classList.add("show");
-  setTimeout(() => toast.classList.remove("show"), 2800);
-}
 
 async function toggleFullscreen() {
   try {
@@ -154,27 +154,20 @@ function applyCockpitMode(enabled, persist = true) {
   cockpitToggle.textContent = enabled ? "EXIT CABIN" : "CABIN";
   cockpitToggle.classList.toggle("active", enabled);
   cockpitToggle.setAttribute("aria-pressed", String(enabled));
-  if (persist) localStorage.setItem("nova-deck-cockpit", String(enabled));
+  if (persist) preferences.set("cockpit", enabled);
 }
 
 function applyTheme(theme, persist = true) {
   const selected = themes.has(theme) ? theme : "dark-default";
   document.body.dataset.theme = selected;
   themeSelect.value = selected;
-  if (persist) localStorage.setItem("nova-deck-theme", selected);
+  if (persist) preferences.set("theme", selected);
 }
 
 async function toggleActivityReminder() {
   reminderToggle.disabled = true;
   try {
-    const result = await requestJson("/api/afk", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        enabled: !reminderState.armed,
-        test_mode: testToggle.checked,
-      }),
-    });
+    const result = await actionClient.setAfk({ enabled: !reminderState.armed, testMode: testToggle.checked });
     renderAfkStatus(result);
     writeLog(
       result.enabled
@@ -188,30 +181,6 @@ async function toggleActivityReminder() {
   } finally {
     reminderToggle.disabled = false;
   }
-}
-
-function intervalMinutesLabel(intervalSeconds) {
-  const minutes = Math.max(1, Number(intervalSeconds) || 240) / 60;
-  return Number.isInteger(minutes) ? String(minutes) : minutes.toFixed(1);
-}
-
-function intervalRangeLabel(minIntervalSeconds, maxIntervalSeconds) {
-  const minimum = intervalMinutesLabel(minIntervalSeconds);
-  const maximum = intervalMinutesLabel(maxIntervalSeconds);
-  return minimum === maximum ? minimum : `${minimum}-${maximum}`;
-}
-
-function parseAfkRange(value) {
-  const match = String(value).trim().replace(",", ".")
-    .match(/^(\d+(?:\.\d+)?)(?:\s*[-\u2013]\s*(\d+(?:\.\d+)?))?$/);
-  if (!match) return null;
-  const minimum = Number(match[1]);
-  const maximum = Number(match[2] || match[1]);
-  if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum < 1 || maximum > 30 || minimum > maximum) return null;
-  return {
-    minIntervalSeconds: Math.round(minimum * 60),
-    maxIntervalSeconds: Math.round(maximum * 60),
-  };
 }
 
 async function saveActivityInterval() {
@@ -279,7 +248,7 @@ function renderAfkStatus(status) {
 
 async function syncAfkStatus() {
   try {
-    renderAfkStatus(await requestJson("/api/afk"));
+    renderAfkStatus(await actionClient.getAfk());
   } catch (error) {
     if (reminderState.armed) writeLog(`AFK STATUS ERROR // ${error.message}`, "error");
   }
@@ -352,7 +321,7 @@ async function loadProfile(profileId) {
   state.activePage = state.pages[0]?.id || null;
   state.editingId = null;
   state.configWarnings = result.warnings || [];
-  localStorage.setItem("nova-deck-profile", state.activeProfile);
+  preferences.set("profile", state.activeProfile);
   renderProfileOptions();
   if (state.activePage) selectPage(state.activePage);
   showConfigurationWarnings();
@@ -409,15 +378,6 @@ function setEditorMode(enabled) {
     renderEditorList();
     if (state.editingId === null) startNewButton();
   }
-}
-
-function slugify(value) {
-  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-}
-
-function actionType(item = {}) {
-  return item.type || (item.macro ? "macro" : "hotkey");
 }
 
 function updateActionFields() {
@@ -585,47 +545,9 @@ function formPayload() {
   };
 }
 
-async function requestJson(url, options = {}) {
-  const method = (options.method || "GET").toUpperCase();
-  const changesConfig = ["POST", "PUT", "DELETE"].includes(method) &&
-    (url === "/api/buttons" || url.startsWith("/api/buttons/") ||
-      url === "/api/backup/import" || url === "/api/afk/settings");
-  if (changesConfig) {
-    const headers = new Headers(options.headers || {});
-    headers.set("If-Match", options.revision || state.configRevision || "");
-    options = { ...options, headers };
-  }
-  let response;
-  try {
-    response = await fetch(url, options);
-  } catch (error) {
-    throw new Error(`No se pudo conectar con el servidor: ${error.message}`);
-  }
-  const raw = await response.text();
-  let body = {};
-  try {
-    body = raw ? JSON.parse(raw) : {};
-  } catch {
-    throw new Error(`El servidor respondió con un formato inesperado (HTTP ${response.status}).`);
-  }
-  if (!response.ok) {
-    const detail = Array.isArray(body.detail) ? body.detail.map((item) => item.msg).join("; ") : body.detail;
-    throw new Error(detail || `HTTP ${response.status}`);
-  }
-  if (changesConfig && body.revision) state.configRevision = body.revision;
-  return body;
-}
-
 async function exportBackup() {
   try {
-    const response = await fetch("/api/backup/export");
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      throw new Error(body.detail || `HTTP ${response.status}`);
-    }
-    const blob = await response.blob();
-    const disposition = response.headers.get("Content-Disposition") || "";
-    const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] || "nova-deck-backup.json";
+    const { blob, filename } = await requestDownload("/api/backup/export");
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -863,40 +785,14 @@ function createDeckButton(item, index) {
 async function sendCommand(item, element) {
   const profileId = state.activeProfile;
   const testMode = testToggle.checked || state.forceTestMode;
-  element.classList.remove("success", "error");
-  element.classList.add("firing", "active");
-  navigator.vibrate?.(25);
-  const outgoing = actionType(item) === "obs" ? `OBS · ${item.obsAction}` : (item.macro ? `MACRO ×${item.macro.length}` : item.keys);
-  writeLog(`TX // ${item.name.toUpperCase()} [${outgoing}]`);
+  commandFeedback.begin(item, element);
   try {
-    const response = await fetch("/api/commands", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        profile_id: profileId,
-        button_id: item.id,
-        test_mode: testMode,
-      }),
-    });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
-    element.classList.add("success");
-    const mode = body.test_mode ? "SIMULATED" : "SENT";
-    if (body.action_type === "macro") {
-      writeLog(`ACK // ${body.button.toUpperCase()} // MACRO ${body.steps} STEPS // ${mode}`, "success");
-    } else if (body.action_type === "obs") {
-      writeLog(`ACK // ${body.button.toUpperCase()} // OBS ${body.obs_action} // ${mode}`, "success");
-      showToast(`OBS: ${body.button} // ${mode}`);
-    } else {
-      const hold = body.hold_ms > 0 ? ` // HOLD ${body.hold_ms}MS` : "";
-      writeLog(`ACK // ${body.button.toUpperCase()} // ${body.keys}${hold} // ${mode}`, "success");
-    }
+    const body = await actionClient.execute({ profileId, buttonId: item.id }, { testMode });
+    commandFeedback.success(body, element);
   } catch (error) {
-    element.classList.add("error");
-    writeLog(`ERROR // ${error.message}`, "error");
-    showToast(error.message);
+    commandFeedback.error(error, element);
   } finally {
-    setTimeout(() => element.classList.remove("firing", "active", "success", "error"), 230);
+    commandFeedback.finish(element);
   }
 }
 
@@ -905,7 +801,7 @@ async function boot() {
     const [config, status] = await Promise.all([requestJson("/api/profiles"), requestJson("/api/status")]);
     state.profiles = config.profiles;
     state.forceTestMode = status.force_test_mode;
-    const savedTheme = localStorage.getItem("nova-deck-theme");
+    const savedTheme = preferences.get("theme");
     applyTheme(themes.has(savedTheme) ? savedTheme : status.default_theme, false);
     document.querySelector("#deck-title").textContent = config.title || "NOVA DECK // SC";
     if (state.forceTestMode) {
@@ -915,7 +811,7 @@ async function boot() {
     }
     setConnection("online", state.forceTestMode ? "TEST LOCK" : "SYSTEM ONLINE");
     if (!status.configuration?.ok) throw new Error(`Configuración inválida: ${status.configuration?.error || "error desconocido"}`);
-    const savedProfile = localStorage.getItem("nova-deck-profile");
+    const savedProfile = preferences.get("profile");
     const initialProfile = state.profiles.some((profile) => profile.id === savedProfile)
       ? savedProfile
       : (state.profiles.find((profile) => profile.id === "default")?.id || state.profiles[0]?.id);

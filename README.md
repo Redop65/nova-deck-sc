@@ -519,6 +519,21 @@ Usa una sola instancia/worker del servidor para cada configuración. No edites J
 
 La documentación interactiva de la API queda disponible localmente en `http://localhost:8765/docs`.
 
+## Núcleo compartido — Fase 1B
+
+DECK sigue siendo la única interfaz. Esta fase prepara reutilización sin agregar MFD, widgets, selector de modo ni conexión en vivo. No requiere React, Node.js ni dependencias nuevas.
+
+- `app/services/actions.py`: `ActionService` resuelve perfil + ID en el catálogo y coordina los mismos controladores de teclado/macros, OBS, AFK y cancelación. No admite comandos del sistema ni macros arbitrarias enviadas por una vista.
+- `app/services/validation.py`: validación común para catálogo, editor y ejecución.
+- `frontend/assets/core/`: transporte HTTP, cliente de acciones, preferencias, feedback y utilidades como módulos ES nativos. `app.js` conserva renderizado, editor y arranque DECK.
+- `/api/commands` mantiene payloads, defaults, respuestas y errores. El editor conserva revisión, backups y política de conflictos de Fase 1A.
+
+Abre el panel desde su URL HTTP local, no haciendo doble clic en `index.html`: los módulos necesitan ser servidos por la app. Recarga las pestañas tras actualizar; HTML carga una única entrada `type="module"` y todos los módulos revalidan su caché. Se necesita un navegador actual con soporte de módulos ES.
+
+Las cuatro claves de preferencias existentes no cambian. Perfil/página siguen siendo estado del cliente; no existe selección global en servidor ni sincronización automática entre dispositivos. Dos dispositivos/navegadores conservan selecciones independientes; pestañas del mismo navegador/origen comparten localStorage al recargar, como antes. AFK, acciones sobre el PC y configuración editada siguen siendo compartidos.
+
+La suite Python aislada tiene **199 pruebas aprobadas**, incluidas las 167 de Fase 1A. Además se ejecutaron **20 contratos JavaScript inertes** del núcleo; no equivalen a pruebas en un celular real. Consulta [arquitectura, archivos, resultados, riesgos y pruebas manuales pendientes](docs/phase-1b-results.md).
+
 ## Logs y modo debug
 
 El backend registra inicio de acciones, simulaciones y errores sin mostrar la contraseña de OBS. Para diagnóstico temporal, edita `config/settings.json`:

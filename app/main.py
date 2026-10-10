@@ -14,17 +14,18 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import ValidationError
 
 from app.afk import AfkController, AfkModeConflict
 from app.backup import BackupError, BackupManager, BackupWriteError
 from app.config import ButtonConfig
-from app.keyboard import KeyboardSender, parse_combo
-from app.models import AfkRequest, AfkSettingsRequest, ButtonInput, ButtonMutation, CommandRequest
-from app.obs import ObsController, ObsError
+from app.keyboard import KeyboardSender
+from app.models import AfkRequest, AfkSettingsRequest, ButtonMutation, CommandRequest
+from app.obs import ObsController
 from app.settings import load_app_settings, save_afk_range
 from app.persistence import PersistenceError, RevisionConflict, RevisionRequired
 from app.cancellation import ActionCancelled, Cancellation
+from app.services.actions import ActionError, ActionService
+from app.services.validation import validate_action
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_VERSION = "1.2.1"
@@ -33,15 +34,10 @@ LOGGER = logging.getLogger("nova_deck")
 
 def button_payload(payload: ButtonMutation) -> dict:
     button = payload.button.model_dump(exclude_none=True, by_alias=True)
-    if not button["disabled"]:
-        try:
-            if button["type"] == "macro":
-                for step in button["macro"]:
-                    parse_combo(step["keys"])
-            elif button["type"] == "hotkey":
-                parse_combo(button["keys"])
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        validate_action(button)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return button
 
 
@@ -75,7 +71,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
         if app_instance.state.cancellation.blocked:
-            cancel_actions(app_instance)
+            app_instance.state.actions.cancel()
         with app_instance.state.backup.store.locked():
             recovered = load_app_settings(settings_path)
             app_instance.state.runtime = recovered
@@ -84,7 +80,7 @@ def create_app(
         try:
             yield
         finally:
-            cancel_actions(app_instance, resume=False)
+            app_instance.state.actions.cancel(resume=False)
 
     app = FastAPI(
         title="Star Citizen Deck", version=APP_VERSION, debug=False, lifespan=lifespan
@@ -106,28 +102,19 @@ def create_app(
     app.state.force_test_mode = force_test_mode
     app.state.debug_mode = debug
     app.state.runtime = runtime
-
-    def cancel_actions(application, resume=True):
-        with application.state.stop_lock:
-            application.state.cancellation.block()
-            # Keep blocked on ANY incomplete drain. Never return false success.
-            errors = []
-            for stop in (application.state.afk.stop, application.state.keyboard.drain, application.state.obs.drain):
-                try:
-                    stop()
-                except RuntimeError as exc:
-                    errors.append(str(exc))
-            if errors:
-                raise RuntimeError("Parada incompleta; la salida permanece bloqueada. " + " ".join(errors))
-            if resume:
-                application.state.cancellation.resume()
-            return {"ok": True, "afk_stopped": True, "pending_cancelled": True}
+    # Legacy state names remain aliases to these SAME instances for DECK and
+    # its regression harness. Never create an executor per mode/device.
+    app.state.actions = ActionService(
+        app.state.config, app.state.backup.store, app.state.keyboard,
+        app.state.obs, app.state.afk, app.state.cancellation, app.state.stop_lock,
+        force_test_mode=force_test_mode, logger=LOGGER,
+    )
 
     @app.post("/api/actions/cancel")
     async def stop_actions():
         try:
             # Do not queue the stop behind commands occupying AnyIO's workers.
-            return await asyncio.to_thread(cancel_actions, app)
+            return await asyncio.to_thread(app.state.actions.cancel)
         except RuntimeError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -159,7 +146,7 @@ def create_app(
         if request.url.path in {
             "/assets/app.js", "/assets/styles.css", "/assets/themes.css",
             "/manifest.webmanifest"
-        }:
+        } or (request.url.path.startswith("/assets/core/") and request.url.path.endswith(".js")):
             response.headers["Cache-Control"] = "no-cache, must-revalidate"
         return response
 
@@ -339,89 +326,12 @@ def create_app(
 
     @app.post("/api/commands")
     def command(payload: CommandRequest, request: Request) -> dict:
-        is_test = payload.test_mode or request.app.state.force_test_mode
         try:
-            token = None if is_test else request.app.state.cancellation.token()
-        except ActionCancelled as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        try:
-            with request.app.state.backup.store.locked():
-                button = request.app.state.config.get_button(payload.profile_id, payload.button_id)
-        except PersistenceError:
-            raise
-        except RuntimeError as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        if button is None:
-            raise HTTPException(status_code=404, detail="Botón no encontrado.")
-        if button.get("disabled", False):
-            raise HTTPException(status_code=409, detail="Este botón está deshabilitado en la configuración.")
-
-        try:
-            action = ButtonInput.model_validate(button)
-            if not action.disabled:
-                if action.action_type == "macro":
-                    for step in action.macro:
-                        parse_combo(step.keys)
-                elif action.action_type == "hotkey" and action.keys:
-                    parse_combo(action.keys)
-        except (ValidationError, ValueError) as exc:
-            raise HTTPException(status_code=422, detail=f"Acción inválida: {exc}") from exc
-
-        if not is_test:
-            try:
-                with request.app.state.cancellation.request_token(token):
-                    if action.action_type == "macro":
-                        request.app.state.keyboard.send_sequence([step.model_dump() for step in action.macro])
-                    elif action.action_type == "hotkey":
-                        request.app.state.keyboard.send(action.keys, hold_ms=action.hold_ms)
-                    else:
-                        request.app.state.obs.execute(
-                            action.obs_action, scene_name=action.scene_name,
-                            input_name=action.input_name, source_name=action.source_name, visible=action.visible,
-                        )
-            except ActionCancelled as exc:
-                raise HTTPException(status_code=409, detail=str(exc)) from exc
-            except (ValueError, RuntimeError, OSError, ObsError) as exc:
-                LOGGER.warning(
-                    "Falló acción %s/%s (%s): %s",
-                    payload.profile_id, payload.button_id, action.action_type, exc,
-                )
-                raise HTTPException(
-                    status_code=503 if action.action_type == "obs" else 422,
-                    detail=f"No se pudo ejecutar la acción: {exc}",
-                ) from exc
-
-        LOGGER.info(
-            "Acción %s/%s (%s) %s",
-            payload.profile_id, payload.button_id, action.action_type,
-            "simulada" if is_test else "ejecutada",
-        )
-
-        if action.action_type == "macro":
-            return {
-                "ok": True,
-                "button": action.name,
-                "action_type": "macro",
-                "steps": len(action.macro),
-                "macro": [step.model_dump() for step in action.macro],
-                "test_mode": is_test,
-            }
-        if action.action_type == "obs":
-            return {
-                "ok": True,
-                "button": action.name,
-                "action_type": "obs",
-                "obs_action": action.obs_action,
-                "test_mode": is_test,
-            }
-        return {
-            "ok": True,
-            "button": action.name,
-            "action_type": "hotkey",
-            "keys": action.keys,
-            "hold_ms": action.hold_ms,
-            "test_mode": is_test,
-        }
+            return request.app.state.actions.execute(
+                payload.button_id, profile_id=payload.profile_id, test_mode=payload.test_mode,
+            )
+        except ActionError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     @app.get("/api/afk")
     def afk_status(request: Request) -> dict:
@@ -430,14 +340,7 @@ def create_app(
     @app.put("/api/afk")
     def set_afk(payload: AfkRequest, request: Request) -> dict:
         try:
-            token = request.app.state.cancellation.token() if payload.enabled else None
-            with request.app.state.stop_lock:
-                if payload.enabled:
-                    with request.app.state.cancellation.request_token(token):
-                        request.app.state.cancellation.token()
-                        status = request.app.state.afk.start(test_mode=payload.test_mode or request.app.state.force_test_mode)
-                else:
-                    status = request.app.state.afk.stop()
+            status = request.app.state.actions.set_afk(enabled=payload.enabled, test_mode=payload.test_mode)
         except (AfkModeConflict, ActionCancelled) as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except RuntimeError as exc:

@@ -12,9 +12,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.keyboard import parse_combo
-from app.models import ButtonInput
 from app.persistence import atomic_json_write, json_bytes, path_lock
+from app.services.validation import validate_action
 
 
 class ButtonConfig:
@@ -137,12 +136,7 @@ class ButtonConfig:
             path = f"profiles.{profile_id}.pages.{page['id']}.buttons[{index}]"
             error = None
             try:
-                action = ButtonInput.model_validate(button)
-                if not action.disabled and action.action_type == "hotkey" and action.keys:
-                    parse_combo(action.keys)
-                elif not action.disabled and action.action_type == "macro" and action.macro:
-                    for step in action.macro:
-                        parse_combo(step.keys)
+                action = validate_action(button)
                 if action.id in buttons:
                     raise ValueError(f"ID de botón duplicado '{action.id}'.")
             except ValidationError as exc:
@@ -253,10 +247,7 @@ class ButtonConfig:
 
     @staticmethod
     def _validate_action(button):
-        action = ButtonInput.model_validate(button)
-        if not action.disabled:
-            for keys in ([step.keys for step in action.macro] if action.action_type == "macro" else [action.keys] if action.action_type == "hotkey" else []):
-                parse_combo(keys)
+        validate_action(button)
 
     @staticmethod
     def _find_profile(data: dict[str, Any], profile_id: str) -> dict[str, Any]:

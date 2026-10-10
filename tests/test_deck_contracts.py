@@ -188,6 +188,13 @@ def test_layout_styles_and_manifest_match_phase0_visual_baseline():
         if relative == "frontend/assets/app.js":
             continue  # Phase 1A changes protocol/safety only; style/markup stay exact.
         content = (ROOT / relative).read_text(encoding="utf-8")
+        if relative == "frontend/index.html":
+            # Only the approved native-module loader changes. Hash all other
+            # markup against the unchanged Phase 0 reference, not a new hash.
+            content = content.replace(
+                '<script type="module" src="/assets/app.js?v=1b-shared-core"></script>',
+                '<script src="/assets/app.js?v=1.2.7-afk-range" defer></script>',
+            )
         assert sha256(content.encode("utf-8")).hexdigest() == expected, relative
 
 
@@ -215,24 +222,26 @@ class HtmlContract(HTMLParser):
 def test_frontend_dom_preferences_and_theme_contracts():
     parser = HtmlContract()
     parser.feed((ROOT / "frontend" / "index.html").read_text(encoding="utf-8"))
-    script = (ROOT / "frontend" / "assets" / "app.js").read_text(encoding="utf-8")
+    script = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "frontend/assets").rglob("*.js"))
     ids = set(re.findall(r'querySelector\("#([a-z0-9-]+)"\)', script))
     assert ids <= parser.ids  # prevents a missing required node at startup
     assert {"deck-view", "editor-view", "button-grid", "fullscreen-toggle", "cockpit-toggle"} <= parser.ids
     assert parser.themes == {"dark-default", "space-blue", "amber-cockpit", "red-alert", "industrial-mining"}
-    assert set(re.findall(r'localStorage\.(?:getItem|setItem)\("([^"]+)"', script)) == {
+    assert set(re.findall(r'"(nova-deck-(?:profile|test|cockpit|theme))"', script)) == {
         "nova-deck-profile", "nova-deck-test", "nova-deck-cockpit", "nova-deck-theme",
     }
 
 
 def test_frontend_awaited_helpers_exist_and_drafts_keep_their_revision():
     script = (ROOT / "frontend/assets/app.js").read_text(encoding="utf-8")
-    declared = set(re.findall(r"function\s+(\w+)\(", script))
+    modules = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "frontend/assets/core").glob("*.js"))
+    declared = set(re.findall(r"function\s+(\w+)\(", script + modules))
     awaited = set(re.findall(r"await\s+(\w+)\(", script))
     assert awaited <= declared | {"fetch"}
     assert script.count("revision: state.editingRevision") == 4
-    assert 'headers.set("If-Match"' in script
-    assert 'requestJson("/api/actions/cancel"' in script
+    assert 'headers.set("If-Match"' in modules
+    assert 'requestJson("/api/actions/cancel"' in modules
+    assert "await actionClient.cancelPending()" in script
     assert "if (window.confirm(" in script
     assert "const testMode = testToggle.checked || state.forceTestMode" in script
 
