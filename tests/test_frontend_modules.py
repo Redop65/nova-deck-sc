@@ -9,10 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "frontend/assets"
 
 
-@pytest.mark.parametrize("name", ["api", "actions", "preferences", "feedback", "utils"])
+@pytest.mark.parametrize("name", ["core/api", "core/actions", "core/preferences", "core/feedback", "core/utils", "core/navigation", "shell/controller", "views/deck", "views/mfd"])
 def test_native_modules_served_locally_with_javascript_mime_and_revalidation(app_factory, name):
     with TestClient(app_factory()) as client:
-        response = client.get(f"/assets/core/{name}.js")
+        response = client.get(f"/assets/{name}.js")
         assert response.status_code == 200
         assert "javascript" in response.headers["content-type"]
         assert response.headers["cache-control"] == "no-cache, must-revalidate"
@@ -28,7 +28,8 @@ def test_module_graph_is_local_resolvable_and_acyclic():
             return
         stack.add(path)
         source = path.read_text(encoding="utf-8")
-        for specifier in re.findall(r'from\s+"([^"]+)"', source):
+        specifiers = re.findall(r'from\s+"([^"]+)"', source) + re.findall(r'import\("([^"]+)"\)', source)
+        for specifier in specifiers:
             assert specifier.startswith("./")
             target = (path.parent / specifier).resolve()
             assert ASSETS in target.parents
@@ -38,7 +39,7 @@ def test_module_graph_is_local_resolvable_and_acyclic():
         visited.add(path)
 
     walk(ASSETS / "app.js")
-    assert visited == {ASSETS / "app.js", *(ASSETS / "core").glob("*.js")}
+    assert visited == set(ASSETS.rglob("*.js"))
 
 
 def test_single_module_bootstrap_and_no_second_deck_mount():

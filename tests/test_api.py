@@ -100,7 +100,7 @@ def test_frontend_assets_revalidate_after_updates(app_factory, config_path) -> N
         javascript = client.get("/assets/app.js?v=test")
         stylesheet = client.get("/assets/styles.css?v=test")
         themes = client.get("/assets/themes.css?v=test")
-    assert '<script type="module" src="/assets/app.js?v=1b-shared-core"></script>' in index.text
+    assert '<script type="module" src="/assets/app.js?v=2-dual-mode"></script>' in index.text
     assert "styles.css?v=1.2.5-compact-layout" in index.text
     assert "themes.css?v=1.2.3-ui-boot" in index.text
     assert javascript.headers["cache-control"] == "no-cache, must-revalidate"

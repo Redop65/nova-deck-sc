@@ -15,6 +15,33 @@ Panel táctil local, estilo Stream Deck, para ejecutar atajos de teclado de Star
 - Mensajes visibles de éxito y error.
 - Integración opcional con OBS Studio mediante OBS WebSocket 5.
 
+## DECK / MFD (Fase 2)
+
+El selector **DECK | MFD**, debajo de la cabecera, cambia de entorno sin recargar la aplicación ni reiniciar el servidor. También permanece visible en modo cabina.
+
+- **DECK** conserva botones, páginas, perfiles, macros, editor, OBS, backups, temas y AFK. Al volver se recupera la página visitada y el formulario abierto, si lo había.
+- **MFD** es por ahora un espacio vacío en desarrollo, con perfil y pantalla seleccionables (`Overview` y `Operations`). Ambas pantallas son contenedores iniciales, no instrumentos ni widgets. No reciben ni inventan telemetría del juego.
+- Cambiar de modo, pantalla o perfil MFD **no ejecuta comandos ni inicia/detiene AFK**. Un AFK ya activo sigue bajo las políticas de seguridad existentes. Para detenerlo, vuelve a DECK y utiliza su control; navegar no es una parada de emergencia.
+- El perfil MFD es independiente del perfil DECK. Todos los dispositivos comparten el mismo backend y motor de ejecución, no sus selecciones de navegación.
+- La clave local `nova-deck-navigation-v1` recuerda modo, perfil/página DECK y perfil/pantalla MFD. `sessionStorage` conserva la selección de cada pestaña al recargar; una nueva pestaña hereda una vez la última selección de `localStorage`. No hay sincronización entre pestañas/dispositivos. Si el navegador bloquea el almacenamiento, la navegación nueva sigue en memoria, sin garantía de restauración.
+- Las preferencias anteriores de perfil, prueba, cabina y tema siguen siendo compatibles. Los borradores no se guardan al recargar/cerrar el navegador; cambia de modo sin recargar para conservarlos.
+- Si MFD falla, se vuelve a DECK y aparece un mensaje. Puedes reintentar MFD con el selector.
+
+No hay migración de `buttons.json`, archivos de layout, persistencia de widgets ni editor MFD en esta fase. Tampoco se agregó estado de conexión en vivo; el indicador y la consulta AFK existentes no son telemetría de Star Citizen.
+
+### Validación segura de desarrollo
+
+Para probar cambios sin utilizar tus configuraciones ni enviar teclas/OBS reales:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider
+.\.venv\Scripts\python.exe -B -m tools.preview --port 18765
+```
+
+El primer comando termina antes de iniciar el segundo. Abre `http://127.0.0.1:18765` para el preview y `http://127.0.0.1:18765/__preview__/contracts` para los contratos JavaScript automatizados. Este servidor separado utiliza JSON sintéticos en TEMP, bloqueo obligatorio de prueba y barreras de teclado, OBS y red saliente. Las rutas de contratos no existen en el servidor normal. Detén el preview con Ctrl+C; no es un reemplazo de `start.bat`.
+
+El [checklist de Fase 2](docs/phase-2-testing.md) explica la prueba segura desde celular y distingue lo automatizado de lo pendiente en equipos físicos. Consulta también el [informe técnico](docs/phase-2-results.md).
+
 ## Requisitos de Windows
 
 - Windows 10 u 11.
@@ -432,7 +459,9 @@ StarCitizen/
 │   ├── models.py        # Esquemas compartidos de botones y macros
 │   ├── settings.py      # Configuración de ejecución y debug
 │   ├── obs.py           # Cliente opcional de OBS WebSocket
-│   └── keyboard.py      # Parser e inyección de teclas
+│   ├── keyboard.py      # Parser e inyección de teclas
+│   ├── afk.py / cancellation.py / persistence.py
+│   └── services/        # ActionService y validación compartidos
 ├── config/
 │   ├── buttons.json          # Perfiles y acciones editables
 │   ├── settings.example.json # Plantilla segura versionada
@@ -442,8 +471,13 @@ StarCitizen/
 │   ├── index.html
 │   └── assets/
 │       ├── app.js
-│       └── styles.css
+│       ├── core/        # API, acciones, preferencias y navegación local
+│       ├── shell/       # Selector y ciclo de vida visual
+│       ├── views/       # Adaptador DECK y placeholder MFD
+│       └── styles.css / themes.css / dual-mode.css
 ├── tests/
+├── tools/preview.py     # Preview inerte con JSON sintéticos en TEMP
+├── docs/               # Informes y checklists por fase
 ├── install.bat
 ├── start.bat
 ├── create-shortcut.ps1
@@ -469,24 +503,24 @@ Esta versión no tiene login. **Cualquier dispositivo que pueda acceder al puert
 py -3 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
-python -B -m pytest -q --tb=short -rx
-python -m app.main --test-mode
+python -B -m pytest -q -p no:cacheprovider
+python -B -m tools.preview --port 18765
 ```
 
-Para probar con una copia de la configuración puedes usar `python -m app.main --test-mode --config ruta\buttons-copia.json`.
+Para revisar los contratos JS abre `http://127.0.0.1:18765/__preview__/contracts`. El preview protege también settings y escribe solo en TEMP.
 
 **La suite automatizada y el servidor interactivo son distintos.** Las pruebas usan fixtures sintéticos y archivos temporales; bloquean el acceso a `config/` real, las teclas reales y las conexiones OBS. El servidor con `--test-mode` impide ejecutar acciones, pero el editor/importación todavía pueden escribir configuración real; `--config` no cambia la ruta de settings. No utilizarlo como suite aislada.
 
 ## Preparación Dual Mode — Fase 0
 
-Esta fase protege DECK y prepara regresión; todavía no agrega MFD, selector de modo ni widgets. No modifica el diseño ni migra `buttons.json`.
+Esta fase histórica protegió DECK y preparó regresión sin agregar MFD ni migrar `buttons.json`. El estado actual Dual Mode está documentado arriba en Fase 2.
 
 - [Línea base, respaldo privado y dependencias](docs/phase-0-baseline.md).
 - [Ejecutar pruebas aisladas y verificar estabilidad DECK](docs/phase-0-testing.md).
 - [Resultados, defectos conocidos y límites de verificación](docs/phase-0-results.md).
-- [Propuesta de Fase 1, pendiente de autorización](docs/phase-1-plan.md).
+- [Propuesta histórica de Fase 1](docs/phase-1-plan.md).
 
-En Windows, desde la raíz, ejecuta `.venv\Scripts\python.exe -B -m pytest -q --tb=short -rx`. No necesitas abrir Star Citizen ni OBS. El informe de Fase 0 conserva resultados históricos; consulta Fase 1A para las correcciones y el estado actual. Cualquier fallo nuevo debe investigarse antes de avanzar.
+En Windows, desde la raíz, ejecuta `.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider`. No necesitas abrir Star Citizen ni OBS. El informe de Fase 0 conserva resultados históricos; consulta Fase 1A para las correcciones y Fase 2 para el estado actual. Cualquier fallo nuevo debe investigarse antes de avanzar.
 
 ## Estabilización del núcleo — Fase 1A
 
@@ -521,7 +555,7 @@ La documentación interactiva de la API queda disponible localmente en `http://l
 
 ## Núcleo compartido — Fase 1B
 
-DECK sigue siendo la única interfaz. Esta fase prepara reutilización sin agregar MFD, widgets, selector de modo ni conexión en vivo. No requiere React, Node.js ni dependencias nuevas.
+Fase 1B preparó el núcleo reutilizable y mantuvo DECK como única interfaz en esa etapa. Fase 2 agrega el shell y el entorno MFD inicial sobre ese núcleo; sigue sin requerir React, Node.js ni dependencias nuevas.
 
 - `app/services/actions.py`: `ActionService` resuelve perfil + ID en el catálogo y coordina los mismos controladores de teclado/macros, OBS, AFK y cancelación. No admite comandos del sistema ni macros arbitrarias enviadas por una vista.
 - `app/services/validation.py`: validación común para catálogo, editor y ejecución.
@@ -530,9 +564,9 @@ DECK sigue siendo la única interfaz. Esta fase prepara reutilización sin agreg
 
 Abre el panel desde su URL HTTP local, no haciendo doble clic en `index.html`: los módulos necesitan ser servidos por la app. Recarga las pestañas tras actualizar; HTML carga una única entrada `type="module"` y todos los módulos revalidan su caché. Se necesita un navegador actual con soporte de módulos ES.
 
-Las cuatro claves de preferencias existentes no cambian. Perfil/página siguen siendo estado del cliente; no existe selección global en servidor ni sincronización automática entre dispositivos. Dos dispositivos/navegadores conservan selecciones independientes; pestañas del mismo navegador/origen comparten localStorage al recargar, como antes. AFK, acciones sobre el PC y configuración editada siguen siendo compartidos.
+Las cuatro claves de preferencias existentes no cambian. Perfil/página siguen siendo estado del cliente; no existe selección global en servidor ni sincronización automática entre dispositivos. En Fase 1B, pestañas del mismo navegador/origen compartían localStorage al recargar; Fase 2 añade navegación propia por pestaña usando sessionStorage. AFK, acciones sobre el PC y configuración editada siguen siendo compartidos.
 
-La suite Python aislada tiene **199 pruebas aprobadas**, incluidas las 167 de Fase 1A. Además se ejecutaron **20 contratos JavaScript inertes** del núcleo; no equivalen a pruebas en un celular real. Consulta [arquitectura, archivos, resultados, riesgos y pruebas manuales pendientes](docs/phase-1b-results.md).
+El resultado histórico de Fase 1B fue **199 pruebas Python y 20 contratos JavaScript aprobados**. El resultado actual de Fase 2 es **216 pruebas Python y 42 contratos JavaScript aprobados**, sin fallos esperados. No equivalen a pruebas en un celular real. Consulta el [informe histórico 1B](docs/phase-1b-results.md) y el [informe actual Fase 2](docs/phase-2-results.md).
 
 ## Logs y modo debug
 

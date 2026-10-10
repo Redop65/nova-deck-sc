@@ -16,6 +16,9 @@
   <link rel="apple-touch-icon" href="/assets/icons/nova-deck.svg">
   <link rel="stylesheet" href="/assets/themes.css?v=1.2.3-ui-boot">
   <link rel="stylesheet" href="/assets/styles.css?v=1.2.5-compact-layout">
+  <!-- PHASE 2 ADDITION START -->
+  <link rel="stylesheet" href="/assets/dual-mode.css?v=2-dual-mode">
+  <!-- PHASE 2 ADDITION END -->
 </head>
 <body>
   <div class="scanlines" aria-hidden="true"></div>
@@ -32,6 +35,16 @@
     </div>
   </header>
 
+  <!-- PHASE 2 ADDITION START -->
+  <nav class="mode-rail" aria-label="Modo de interfaz">
+    <small>WORKSPACE</small>
+    <div class="mode-switch">
+      <button id="mode-deck" type="button" aria-pressed="true" aria-controls="deck-view editor-view">DECK</button>
+      <button id="mode-mfd" type="button" aria-pressed="false" aria-controls="mfd-view">MFD</button>
+    </div>
+    <p id="mode-message" class="mode-message" role="status" hidden></p>
+  </nav>
+  <!-- PHASE 2 ADDITION END -->
   <main>
     <section id="deck-view">
       <section class="mode-header">
@@ -181,10 +194,37 @@
         </form>
       </div>
     </section>
+  <!-- PHASE 2 ADDITION START -->
+    <section id="mfd-view" class="mfd-view" aria-label="MFD Mode" hidden>
+      <header class="mfd-header">
+        <div>
+          <small class="mfd-kicker">MFD MODE // AUXILIARY WORKSPACE</small>
+          <h1 id="mfd-screen-title">Overview</h1>
+          <p class="mfd-profile-name">SHIP PROFILE // <span id="mfd-profile-name">—</span></p>
+        </div>
+        <div class="mfd-controls">
+          <label><small>SHIP PROFILE</small><select id="mfd-profile-select" aria-label="MFD ship profile"></select></label>
+          <label><small>SCREEN</small><select id="mfd-screen-select" aria-label="MFD screen"></select></label>
+        </div>
+      </header>
+      <aside class="mfd-notice" aria-label="Estado de desarrollo MFD">
+        <strong>EN DESARROLLO</strong><span>Entorno visual inicial. Sin widgets ni telemetría de Star Citizen.</span>
+      </aside>
+      <section id="mfd-workspace" class="mfd-workspace" aria-label="Espacio reservado para futuros widgets">
+        <div class="mfd-empty">
+          <div class="mfd-empty-mark" aria-hidden="true">[ + ]</div>
+          <h2>WORKSPACE STANDBY</h2>
+          <p>Tu computadora auxiliar comienza aquí.</p>
+          <p>Este espacio está reservado para futuros módulos. Cambiar de pantalla o perfil no ejecuta acciones.</p>
+          <small>NO GAME DATA // NO SIMULATED TELEMETRY</small>
+        </div>
+      </section>
+    </section>
+  <!-- PHASE 2 ADDITION END -->
   </main>
 
   <nav id="page-nav" class="page-nav" aria-label="Páginas"></nav>
   <div id="toast" class="toast" role="alert"></div>
-  <script type="module" src="/assets/app.js?v=1b-shared-core"></script>
+  <script type="module" src="/assets/app.js?v=2-dual-mode"></script>
 </body>
 </html>

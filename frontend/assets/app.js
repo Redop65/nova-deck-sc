@@ -3,6 +3,9 @@ import { createActionClient } from "./core/actions.js";
 import { createPreferences } from "./core/preferences.js";
 import { createCommandFeedback } from "./core/feedback.js";
 import { colors, themes, customIconPattern, slugify, actionType, intervalRangeLabel, parseAfkRange } from "./core/utils.js";
+import { browserNavigation } from "./core/navigation.js";
+import { createDeckView } from "./views/deck.js";
+import { createModeShell } from "./shell/controller.js";
 
 const state = {
   profiles: [], activeProfile: "default", pages: [], activePage: null,
@@ -12,6 +15,7 @@ const state = {
   configRevision: null, editingRevision: null,
 };
 const preferences = createPreferences(localStorage);
+const navigation = browserNavigation(window);
 const { requestJson, requestDownload } = createApiClient({
   getRevision: () => state.configRevision,
   onRevision: (revision) => { state.configRevision = revision; },
@@ -50,6 +54,24 @@ const telemetryButtons = document.querySelector("#telemetry-buttons");
 const telemetryMode = document.querySelector("#telemetry-mode");
 const commandFeedback = createCommandFeedback({ log, logText, toast });
 const { writeLog, showToast } = commandFeedback;
+const deck = createDeckView({ root: deckView, editor: editorView, nav, body: document.body });
+const shell = createModeShell({
+  deck, navigation, body: document.body,
+  buttons: { deck: document.querySelector("#mode-deck"), mfd: document.querySelector("#mode-mfd") },
+  editControl: document.querySelector("#open-editor"), message: document.querySelector("#mode-message"),
+  mfdRoot: document.querySelector("#mfd-view"),
+  scroller: document.querySelector("main"),
+  notifyError: showToast,
+  loadMfd: async (onError) => {
+    const { createMfdView } = await import("./views/mfd.js");
+    return createMfdView({
+      root: document.querySelector("#mfd-view"), profileSelect: document.querySelector("#mfd-profile-select"),
+      screenSelect: document.querySelector("#mfd-screen-select"), heading: document.querySelector("#mfd-screen-title"),
+      profileName: document.querySelector("#mfd-profile-name"), navigation, getProfiles: () => state.profiles,
+      getDefaultProfile: () => state.activeProfile, onError, document,
+    });
+  },
+});
 
 document.querySelector("#open-editor").addEventListener("click", toggleDeckEditMode);
 document.querySelector("#close-editor").addEventListener("click", () => setEditorMode(false));
@@ -318,7 +340,8 @@ async function loadProfile(profileId) {
   state.configRevision = result.revision;
   state.activeProfile = result.profile.id;
   state.pages = result.profile.pages;
-  state.activePage = state.pages[0]?.id || null;
+  const savedPage = navigation.deckPage(state.activeProfile);
+  state.activePage = state.pages.find((page) => page.id === savedPage)?.id || state.pages[0]?.id || null;
   state.editingId = null;
   state.configWarnings = result.warnings || [];
   preferences.set("profile", state.activeProfile);
@@ -338,6 +361,7 @@ function selectPage(pageId) {
   state.activePage = pageId;
   const page = state.pages.find((item) => item.id === pageId);
   if (!page) return;
+  navigation.setDeckPage(state.activeProfile, pageId);
   title.textContent = page.name;
   const details = moduleDetails(page);
   // These fields were introduced after the original module header. Guarding
@@ -371,9 +395,7 @@ function openNewButtonEditor() {
 }
 
 function setEditorMode(enabled) {
-  document.body.classList.toggle("editing", enabled);
-  deckView.hidden = enabled;
-  editorView.hidden = !enabled;
+  deck.setEditing(enabled);
   if (enabled) {
     renderEditorList();
     if (state.editingId === null) startNewButton();
@@ -811,7 +833,7 @@ async function boot() {
     }
     setConnection("online", state.forceTestMode ? "TEST LOCK" : "SYSTEM ONLINE");
     if (!status.configuration?.ok) throw new Error(`Configuración inválida: ${status.configuration?.error || "error desconocido"}`);
-    const savedProfile = preferences.get("profile");
+    const savedProfile = navigation.snapshot().deckProfile || preferences.get("profile");
     const initialProfile = state.profiles.some((profile) => profile.id === savedProfile)
       ? savedProfile
       : (state.profiles.find((profile) => profile.id === "default")?.id || state.profiles[0]?.id);
@@ -820,6 +842,7 @@ async function boot() {
     await syncAfkStatus();
     clearInterval(reminderState.poll);
     reminderState.poll = setInterval(syncAfkStatus, 1000);
+    await shell.start();
   } catch (error) {
     setConnection("error", "OFFLINE");
     writeLog(`BOOT ERROR // ${error.message}`, "error");

@@ -189,10 +189,11 @@ def test_layout_styles_and_manifest_match_phase0_visual_baseline():
             continue  # Phase 1A changes protocol/safety only; style/markup stay exact.
         content = (ROOT / relative).read_text(encoding="utf-8")
         if relative == "frontend/index.html":
-            # Only the approved native-module loader changes. Hash all other
-            # markup against the unchanged Phase 0 reference, not a new hash.
+            # Remove ONLY the additive Phase 2 shell/MFD blocks. Hash DECK and
+            # editor markup against the original unchanged Phase 0 reference.
+            content = re.sub(r"  <!-- PHASE 2 ADDITION START -->\n.*?  <!-- PHASE 2 ADDITION END -->\n", "", content, flags=re.S)
             content = content.replace(
-                '<script type="module" src="/assets/app.js?v=1b-shared-core"></script>',
+                '<script type="module" src="/assets/app.js?v=2-dual-mode"></script>',
                 '<script src="/assets/app.js?v=1.2.7-afk-range" defer></script>',
             )
         assert sha256(content.encode("utf-8")).hexdigest() == expected, relative
@@ -237,7 +238,7 @@ def test_frontend_awaited_helpers_exist_and_drafts_keep_their_revision():
     modules = "\n".join(path.read_text(encoding="utf-8") for path in (ROOT / "frontend/assets/core").glob("*.js"))
     declared = set(re.findall(r"function\s+(\w+)\(", script + modules))
     awaited = set(re.findall(r"await\s+(\w+)\(", script))
-    assert awaited <= declared | {"fetch"}
+    assert awaited <= declared | {"fetch", "import"}  # native ES dynamic import, not a missing helper
     assert script.count("revision: state.editingRevision") == 4
     assert 'headers.set("If-Match"' in modules
     assert 'requestJson("/api/actions/cancel"' in modules
