@@ -6,17 +6,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.backup import BackupError, BackupManager
-from app.main import create_app
 
 
-ROOT = Path(__file__).resolve().parents[1]
-SOURCE_BUTTONS = ROOT / "config" / "buttons.json"
-
-
-def make_manager() -> tuple[BackupManager, Path, Path]:
-    buttons = Path(__file__).parent / "_backup_buttons_test.json"
-    settings = Path(__file__).parent / "_backup_settings_test.json"
-    buttons.write_text(SOURCE_BUTTONS.read_text(encoding="utf-8"), encoding="utf-8")
+def make_manager(tmp_path: Path, config_path: Path) -> tuple[BackupManager, Path, Path]:
+    buttons = tmp_path / "_backup_buttons_test.json"
+    settings = tmp_path / "_backup_settings_test.json"
+    buttons.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
     settings.write_text(
         json.dumps({
             "app": {"debug": False, "log_level": "INFO"},
@@ -40,8 +35,8 @@ def cleanup(buttons: Path, settings: Path) -> None:
         backups.rmdir()
 
 
-def test_safe_export_omits_obs_password_and_lists_icons() -> None:
-    manager, buttons, settings = make_manager()
+def test_safe_export_omits_obs_password_and_lists_icons(tmp_path: Path, config_path: Path) -> None:
+    manager, buttons, settings = make_manager(tmp_path, config_path)
     try:
         backup = manager.export()
         assert backup["format"] == "nova-deck-backup"
@@ -53,8 +48,8 @@ def test_safe_export_omits_obs_password_and_lists_icons() -> None:
         cleanup(buttons, settings)
 
 
-def test_import_creates_local_backup_and_preserves_local_password() -> None:
-    manager, buttons, settings = make_manager()
+def test_import_creates_local_backup_and_preserves_local_password(tmp_path: Path, config_path: Path) -> None:
+    manager, buttons, settings = make_manager(tmp_path, config_path)
     try:
         backup = manager.export()
         backup["configuration"]["buttons"]["title"] = "Restored Deck"
@@ -73,8 +68,8 @@ def test_import_creates_local_backup_and_preserves_local_password() -> None:
         cleanup(buttons, settings)
 
 
-def test_invalid_import_does_not_overwrite_current_files() -> None:
-    manager, buttons, settings = make_manager()
+def test_invalid_import_does_not_overwrite_current_files(tmp_path: Path, config_path: Path) -> None:
+    manager, buttons, settings = make_manager(tmp_path, config_path)
     original_buttons = buttons.read_bytes()
     original_settings = settings.read_bytes()
     try:
@@ -89,8 +84,8 @@ def test_invalid_import_does_not_overwrite_current_files() -> None:
         cleanup(buttons, settings)
 
 
-def test_backup_api_download_and_malformed_import() -> None:
-    with TestClient(create_app(SOURCE_BUTTONS, force_test_mode=True)) as client:
+def test_backup_api_download_and_malformed_import(app_factory) -> None:
+    with TestClient(app_factory()) as client:
         exported = client.get("/api/backup/export")
         malformed = client.post(
             "/api/backup/import",

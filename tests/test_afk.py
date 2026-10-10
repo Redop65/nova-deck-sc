@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from app.afk import AfkController
-from app.main import create_app
+import pytest
 
 
 def test_afk_controller_runs_repeatedly_without_browser() -> None:
@@ -23,8 +23,10 @@ def test_afk_controller_runs_repeatedly_without_browser() -> None:
         capture, min_delay_seconds=0.01, max_delay_seconds=0.01
     )
     controller.start()
-    assert completed.wait(timeout=1)
-    status = controller.stop()
+    try:
+        assert completed.wait(timeout=1)
+    finally:
+        status = controller.stop()
 
     assert calls[:2] == ["F2", "F2"]
     assert status["enabled"] is False
@@ -36,9 +38,11 @@ def test_afk_test_mode_cycles_without_sending_key() -> None:
         lambda key: called.set(), min_delay_seconds=0.01, max_delay_seconds=0.01
     )
     controller.start(test_mode=True)
-    assert not called.wait(timeout=0.05)
-    status = controller.status()
-    controller.stop()
+    try:
+        assert not called.wait(timeout=0.05)
+        status = controller.status()
+    finally:
+        controller.stop()
 
     assert status["enabled"] is True
     assert status["test_mode"] is True
@@ -54,8 +58,8 @@ def test_afk_range_can_be_reconfigured() -> None:
     assert status["interval_seconds"] == 120
 
 
-def test_afk_api_can_start_report_and_stop() -> None:
-    app = create_app(force_test_mode=True)
+def test_afk_api_can_start_report_and_stop(app_factory) -> None:
+    app = app_factory(force_test_mode=True)
     with TestClient(app) as client:
         initial = client.get("/api/afk")
         started = client.put("/api/afk", json={"enabled": True})
@@ -69,14 +73,13 @@ def test_afk_api_can_start_report_and_stop() -> None:
     assert stopped.json()["enabled"] is False
 
 
-def test_afk_api_saves_interval_in_settings(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[1]
+def test_afk_api_saves_interval_in_settings(tmp_path: Path, config_path: Path, app_factory) -> None:
     buttons = tmp_path / "buttons.json"
     settings = tmp_path / "settings.json"
-    buttons.write_text((root / "config" / "buttons.json").read_text(encoding="utf-8"), encoding="utf-8")
+    buttons.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
     settings.write_text(json.dumps({"app": {}, "obs": {}}), encoding="utf-8")
 
-    with TestClient(create_app(buttons, force_test_mode=True, settings_path=settings)) as client:
+    with TestClient(app_factory(buttons, force_test_mode=True, settings_path=settings)) as client:
         response = client.put("/api/afk/settings", json={"min_interval_seconds": 60, "max_interval_seconds": 180})
         status = client.get("/api/afk")
 
@@ -87,3 +90,51 @@ def test_afk_api_saves_interval_in_settings(tmp_path: Path) -> None:
     assert json.loads(settings.read_text(encoding="utf-8"))["afk"] == {
         "min_interval_seconds": 60, "max_interval_seconds": 180,
     }
+
+
+@pytest.mark.parametrize("minimum,maximum", [(30, 180), (60, 1801), (180, 60)])
+def test_invalid_afk_range_never_changes_settings(app_factory, settings_path, minimum, maximum):
+    old = settings_path.read_bytes()
+    with TestClient(app_factory()) as client:
+        result = client.put("/api/afk/settings", json={"min_interval_seconds": minimum, "max_interval_seconds": maximum})
+    assert result.status_code == 422
+    assert settings_path.read_bytes() == old
+
+
+def test_forced_test_mode_cannot_start_a_live_afk_cycle(app_factory):
+    application = app_factory()
+    with TestClient(application) as client:
+        started = client.put("/api/afk", json={"enabled": True, "test_mode": False})
+        assert started.json()["test_mode"] is True
+        assert client.get("/api/afk").json()["test_mode"] is True
+    assert application.state.afk.status()["enabled"] is False
+
+
+def test_current_afk_mode_is_captured_when_cycle_starts():
+    # Characterization of an existing limitation: a second start does not
+    # alter a running controller. The inert callback cannot affect the PC.
+    controller = AfkController(lambda key: None)
+    try:
+        assert controller.start(test_mode=False)["test_mode"] is False
+        assert controller.start(test_mode=True)["test_mode"] is False
+    finally:
+        controller.stop()
+
+
+def test_afk_scheduler_uses_the_full_configured_random_range(monkeypatch):
+    calls = []
+
+    def midpoint(minimum, maximum):
+        calls.append((minimum, maximum))
+        return (minimum + maximum) / 2
+
+    monkeypatch.setattr("app.afk.random.uniform", midpoint)
+    controller = AfkController(lambda key: None, min_delay_seconds=60, max_delay_seconds=180)
+    try:
+        first = controller.start(test_mode=True)
+        assert 119 <= first["next_in_seconds"] <= 120
+        second = controller.configure_range(120, 300)
+        assert 209 <= second["next_in_seconds"] <= 210
+        assert calls == [(60, 180), (120, 300)]
+    finally:
+        controller.stop()

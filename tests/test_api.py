@@ -3,19 +3,14 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.main import create_app
-
-
-CONFIG = Path(__file__).resolve().parents[1] / "config" / "buttons.json"
-
 
 def profile_pages(data: dict, profile_id: str = "default") -> list[dict]:
     profile = next(item for item in data["profiles"] if item["id"] == profile_id)
     return profile["pages"]
 
 
-def test_reads_button_pages() -> None:
-    with TestClient(create_app(CONFIG, force_test_mode=True)) as client:
+def test_reads_button_pages(app_factory, config_path) -> None:
+    with TestClient(app_factory(config_path, force_test_mode=True)) as client:
         response = client.get("/api/buttons")
     assert response.status_code == 200
     assert [page["id"] for page in response.json()["pages"]] == [
@@ -38,8 +33,8 @@ def test_reads_button_pages() -> None:
     assert "star-map" in mobiglas_ids
 
 
-def test_exposes_profiles_and_profile_pages() -> None:
-    with TestClient(create_app(CONFIG, force_test_mode=True)) as client:
+def test_exposes_profiles_and_profile_pages(app_factory, config_path) -> None:
+    with TestClient(app_factory(config_path, force_test_mode=True)) as client:
         profiles = client.get("/api/profiles")
         prospector = client.get("/api/profiles/prospector")
 
@@ -55,8 +50,8 @@ def test_exposes_profiles_and_profile_pages() -> None:
     ]
 
 
-def test_profile_specific_command_lookup() -> None:
-    app = create_app(CONFIG)
+def test_profile_specific_command_lookup(app_factory, config_path) -> None:
+    app = app_factory(config_path, force_test_mode=False)
     sent: dict = {}
     app.state.keyboard.send = lambda combo, hold_ms=0: sent.update(
         combo=combo, hold_ms=hold_ms
@@ -77,8 +72,8 @@ def test_profile_specific_command_lookup() -> None:
     assert missing.status_code == 404
 
 
-def test_serves_custom_icon_assets() -> None:
-    with TestClient(create_app(CONFIG, force_test_mode=True)) as client:
+def test_serves_custom_icon_assets(app_factory, config_path) -> None:
+    with TestClient(app_factory(config_path, force_test_mode=True)) as client:
         icon = client.get("/assets/icons/landing-gear.svg")
         missing = client.get("/assets/icons/does-not-exist.svg")
 
@@ -88,8 +83,8 @@ def test_serves_custom_icon_assets() -> None:
     assert missing.status_code == 404
 
 
-def test_serves_mobile_app_manifest_and_favicon() -> None:
-    with TestClient(create_app(CONFIG, force_test_mode=True)) as client:
+def test_serves_mobile_app_manifest_and_favicon(app_factory, config_path) -> None:
+    with TestClient(app_factory(config_path, force_test_mode=True)) as client:
         manifest = client.get("/manifest.webmanifest")
         favicon = client.get("/favicon.ico")
     assert manifest.status_code == 200
@@ -99,8 +94,8 @@ def test_serves_mobile_app_manifest_and_favicon() -> None:
     assert favicon.headers["content-type"].startswith("image/svg+xml")
 
 
-def test_frontend_assets_revalidate_after_updates() -> None:
-    with TestClient(create_app(CONFIG, force_test_mode=True)) as client:
+def test_frontend_assets_revalidate_after_updates(app_factory, config_path) -> None:
+    with TestClient(app_factory(config_path, force_test_mode=True)) as client:
         index = client.get("/")
         javascript = client.get("/assets/app.js?v=test")
         stylesheet = client.get("/assets/styles.css?v=test")
@@ -113,8 +108,8 @@ def test_frontend_assets_revalidate_after_updates() -> None:
     assert themes.headers["cache-control"] == "no-cache, must-revalidate"
 
 
-def test_command_is_simulated_in_forced_test_mode() -> None:
-    app = create_app(CONFIG, force_test_mode=True)
+def test_command_is_simulated_in_forced_test_mode(app_factory, config_path) -> None:
+    app = app_factory(config_path, force_test_mode=True)
     with TestClient(app) as client:
         response = client.post("/api/commands", json={"button_id": "landing-gear"})
     assert response.status_code == 200
@@ -122,8 +117,8 @@ def test_command_is_simulated_in_forced_test_mode() -> None:
     assert response.json()["keys"] == "N"
 
 
-def test_obs_command_is_simulated_without_connecting() -> None:
-    app = create_app(CONFIG, force_test_mode=True)
+def test_obs_command_is_simulated_without_connecting(app_factory, config_path) -> None:
+    app = app_factory(config_path, force_test_mode=True)
     app.state.obs.execute = lambda *args, **kwargs: (_ for _ in ()).throw(
         AssertionError("OBS no debe conectarse en modo prueba")
     )
@@ -135,31 +130,31 @@ def test_obs_command_is_simulated_without_connecting() -> None:
     assert response.json()["test_mode"] is True
 
 
-def test_obs_disabled_returns_clear_error() -> None:
-    with TestClient(create_app(CONFIG)) as client:
+def test_obs_disabled_returns_clear_error(app_factory, config_path) -> None:
+    with TestClient(app_factory(config_path, force_test_mode=False)) as client:
         response = client.post("/api/commands", json={"button_id": "obs-record"})
     assert response.status_code == 503
     assert "deshabilitada" in response.json()["detail"]
 
 
-def test_status_never_exposes_obs_password() -> None:
-    with TestClient(create_app(CONFIG, force_test_mode=True)) as client:
+def test_status_never_exposes_obs_password(app_factory, config_path) -> None:
+    with TestClient(app_factory(config_path, force_test_mode=True)) as client:
         status = client.get("/api/status")
     assert status.status_code == 200
     assert status.json()["obs"]["enabled"] is False
     assert "password" not in status.json()["obs"]
 
 
-def test_invalid_button_is_isolated_and_reported() -> None:
-    invalid_config = Path(__file__).parent / "_buttons_partial_error_test.json"
-    data = json.loads(CONFIG.read_text(encoding="utf-8"))
+def test_invalid_button_is_isolated_and_reported(app_factory, config_path, tmp_path) -> None:
+    invalid_config = tmp_path / "_buttons_partial_error_test.json"
+    data = json.loads(config_path.read_text(encoding="utf-8"))
     flight = profile_pages(data)[0]
     flight["buttons"].append(
         {"id": "broken-action", "name": "Broken Action", "keys": "Mouse99"}
     )
     invalid_config.write_text(json.dumps(data), encoding="utf-8")
     try:
-        app = create_app(invalid_config, force_test_mode=True)
+        app = app_factory(invalid_config, force_test_mode=True)
         with TestClient(app) as client:
             profiles = client.get("/api/profiles")
             profile = client.get("/api/profiles/default")
@@ -179,11 +174,11 @@ def test_invalid_button_is_isolated_and_reported() -> None:
         invalid_config.unlink(missing_ok=True)
 
 
-def test_structural_config_error_is_clear_in_status() -> None:
-    invalid_config = Path(__file__).parent / "_buttons_structure_error_test.json"
+def test_structural_config_error_is_clear_in_status(app_factory, tmp_path) -> None:
+    invalid_config = tmp_path / "_buttons_structure_error_test.json"
     invalid_config.write_text('{"profiles": []}', encoding="utf-8")
     try:
-        with TestClient(create_app(invalid_config, force_test_mode=True)) as client:
+        with TestClient(app_factory(invalid_config, force_test_mode=True)) as client:
             status = client.get("/api/status")
             profiles = client.get("/api/profiles")
         assert status.status_code == 200
@@ -195,8 +190,8 @@ def test_structural_config_error_is_clear_in_status() -> None:
         invalid_config.unlink(missing_ok=True)
 
 
-def test_quantum_drive_uses_one_second_hold() -> None:
-    app = create_app(CONFIG)
+def test_quantum_drive_uses_one_second_hold(app_factory, config_path) -> None:
+    app = app_factory(config_path, force_test_mode=False)
     sent: dict = {}
 
     def capture(combo: str, hold_ms: int = 0) -> None:
@@ -211,8 +206,8 @@ def test_quantum_drive_uses_one_second_hold() -> None:
     assert sent == {"combo": "B", "hold_ms": 1000}
 
 
-def test_macro_dispatches_ordered_steps() -> None:
-    app = create_app(CONFIG)
+def test_macro_dispatches_ordered_steps(app_factory, config_path) -> None:
+    app = app_factory(config_path, force_test_mode=False)
     executed: dict = {}
 
     def capture(steps: list[dict]) -> None:
@@ -231,17 +226,17 @@ def test_macro_dispatches_ordered_steps() -> None:
     ]
 
 
-def test_unknown_and_disabled_buttons_are_rejected() -> None:
-    with TestClient(create_app(CONFIG, force_test_mode=True)) as client:
+def test_unknown_and_disabled_buttons_are_rejected(app_factory, config_path) -> None:
+    with TestClient(app_factory(config_path, force_test_mode=True)) as client:
         missing = client.post("/api/commands", json={"button_id": "unknown"})
         disabled = client.post("/api/commands", json={"button_id": "missile-mode"})
     assert missing.status_code == 404
     assert disabled.status_code == 409
 
 
-def test_create_update_move_and_delete_button() -> None:
-    editable_config = Path(__file__).parent / "_buttons_crud_test.json"
-    editable_config.write_text(CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
+def test_create_update_move_and_delete_button(app_factory, config_path, tmp_path) -> None:
+    editable_config = tmp_path / "_buttons_crud_test.json"
+    editable_config.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
     payload = {
         "page_id": "flight",
         "button": {
@@ -255,7 +250,7 @@ def test_create_update_move_and_delete_button() -> None:
     }
 
     try:
-        with TestClient(create_app(editable_config, force_test_mode=True)) as client:
+        with TestClient(app_factory(editable_config, force_test_mode=True)) as client:
             created = client.post("/api/buttons", json=payload)
             assert created.status_code == 201
             assert created.json()["button"]["icon"] == "assets/icons/quantum.svg"
@@ -288,9 +283,9 @@ def test_create_update_move_and_delete_button() -> None:
         editable_config.unlink(missing_ok=True)
 
 
-def test_editor_rejects_duplicate_id_and_invalid_enabled_key() -> None:
-    editable_config = Path(__file__).parent / "_buttons_validation_test.json"
-    editable_config.write_text(CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
+def test_editor_rejects_duplicate_id_and_invalid_enabled_key(app_factory, config_path, tmp_path) -> None:
+    editable_config = tmp_path / "_buttons_validation_test.json"
+    editable_config.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
     duplicate = {
         "page_id": "flight",
         "button": {"id": "landing-gear", "name": "Duplicate", "keys": "K"},
@@ -301,7 +296,7 @@ def test_editor_rejects_duplicate_id_and_invalid_enabled_key() -> None:
     }
 
     try:
-        with TestClient(create_app(editable_config, force_test_mode=True)) as client:
+        with TestClient(app_factory(editable_config, force_test_mode=True)) as client:
             assert client.post("/api/buttons", json=duplicate).status_code == 409
         response = client.post("/api/buttons", json=invalid)
         assert response.status_code == 422
@@ -334,9 +329,9 @@ def test_editor_rejects_duplicate_id_and_invalid_enabled_key() -> None:
         editable_config.unlink(missing_ok=True)
 
 
-def test_macro_is_persisted_to_json() -> None:
-    editable_config = Path(__file__).parent / "_buttons_macro_test.json"
-    editable_config.write_text(CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
+def test_macro_is_persisted_to_json(app_factory, config_path, tmp_path) -> None:
+    editable_config = tmp_path / "_buttons_macro_test.json"
+    editable_config.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
     payload = {
         "page_id": "mobiglas",
         "button": {
@@ -351,7 +346,7 @@ def test_macro_is_persisted_to_json() -> None:
     }
 
     try:
-        with TestClient(create_app(editable_config, force_test_mode=True)) as client:
+        with TestClient(app_factory(editable_config, force_test_mode=True)) as client:
             response = client.post("/api/buttons", json=payload)
         assert response.status_code == 201
 
@@ -371,8 +366,8 @@ def test_macro_is_persisted_to_json() -> None:
         editable_config.unlink(missing_ok=True)
 
 
-def test_legacy_pages_are_migrated_to_default_profile() -> None:
-    legacy_config = Path(__file__).parent / "_buttons_legacy_test.json"
+def test_legacy_pages_are_migrated_to_default_profile(app_factory, tmp_path) -> None:
+    legacy_config = tmp_path / "_buttons_legacy_test.json"
     legacy_config.write_text(
         json.dumps(
             {
@@ -391,7 +386,7 @@ def test_legacy_pages_are_migrated_to_default_profile() -> None:
         encoding="utf-8",
     )
     try:
-        with TestClient(create_app(legacy_config, force_test_mode=True)) as client:
+        with TestClient(app_factory(legacy_config, force_test_mode=True)) as client:
             profiles = client.get("/api/profiles")
             profile = client.get("/api/profiles/default")
         assert profiles.json()["profiles"] == [{"id": "default", "name": "Default"}]
@@ -400,13 +395,13 @@ def test_legacy_pages_are_migrated_to_default_profile() -> None:
         legacy_config.unlink(missing_ok=True)
 
 
-def test_same_button_id_can_exist_in_different_profiles() -> None:
-    editable_config = Path(__file__).parent / "_buttons_profiles_test.json"
-    editable_config.write_text(CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
+def test_same_button_id_can_exist_in_different_profiles(app_factory, config_path, tmp_path) -> None:
+    editable_config = tmp_path / "_buttons_profiles_test.json"
+    editable_config.write_text(config_path.read_text(encoding="utf-8"), encoding="utf-8")
     button = {"id": "shared-custom", "name": "Shared Custom", "keys": "K"}
 
     try:
-        with TestClient(create_app(editable_config, force_test_mode=True)) as client:
+        with TestClient(app_factory(editable_config, force_test_mode=True)) as client:
             prospector = client.post(
                 "/api/buttons",
                 json={"profile_id": "prospector", "page_id": "mining", "button": button},
@@ -438,9 +433,9 @@ def test_same_button_id_can_exist_in_different_profiles() -> None:
         editable_config.unlink(missing_ok=True)
 
 
-def test_editor_moves_button_between_profiles_and_creates_backup() -> None:
-    editable_config = Path(__file__).parent / "_buttons_move_profile_test.json"
-    data = json.loads(CONFIG.read_text(encoding="utf-8"))
+def test_editor_moves_button_between_profiles_and_creates_backup(app_factory, config_path, tmp_path) -> None:
+    editable_config = tmp_path / "_buttons_move_profile_test.json"
+    data = json.loads(config_path.read_text(encoding="utf-8"))
     editable_config.write_text(json.dumps(data), encoding="utf-8")
     landing = next(
         button
@@ -456,7 +451,7 @@ def test_editor_moves_button_between_profiles_and_creates_backup() -> None:
         "button": landing,
     }
     try:
-        with TestClient(create_app(editable_config, force_test_mode=True)) as client:
+        with TestClient(app_factory(editable_config, force_test_mode=True)) as client:
             moved = client.put("/api/buttons/landing", json=payload)
             default = client.get("/api/profiles/default").json()["profile"]
             vulture = client.get("/api/profiles/vulture").json()["profile"]
@@ -472,15 +467,15 @@ def test_editor_moves_button_between_profiles_and_creates_backup() -> None:
         editable_config.unlink(missing_ok=True)
 
 
-def test_editor_reorders_button_in_page() -> None:
-    editable_config = Path(__file__).parent / "_buttons_reorder_test.json"
-    data = json.loads(CONFIG.read_text(encoding="utf-8"))
+def test_editor_reorders_button_in_page(app_factory, config_path, tmp_path) -> None:
+    editable_config = tmp_path / "_buttons_reorder_test.json"
+    data = json.loads(config_path.read_text(encoding="utf-8"))
     editable_config.write_text(json.dumps(data), encoding="utf-8")
     lights = next(
         button for button in profile_pages(data)[0]["buttons"] if button["id"] == "lights"
     )
     try:
-        with TestClient(create_app(editable_config, force_test_mode=True)) as client:
+        with TestClient(app_factory(editable_config, force_test_mode=True)) as client:
             response = client.put(
                 "/api/buttons/lights",
                 json={

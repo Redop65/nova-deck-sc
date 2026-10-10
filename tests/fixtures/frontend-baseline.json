@@ -1,0 +1,10 @@
+{
+  "normalization": "UTF-8 with LF newlines",
+  "sha256": {
+    "frontend/index.html": "682ecd9629831b00b3bc313ad5e2fba6c1588d922587fa6318194b076b7fe806",
+    "frontend/assets/app.js": "21ceb0b7899c1283e8cbf2e89b493d7d6dd6f8e608c86a817123ef054474daa8",
+    "frontend/assets/styles.css": "2018d53aa19c84021b9ae15312235e209d159f9b1f820d51266a46a8045795ce",
+    "frontend/assets/themes.css": "b7e968d09d933dfff0234a53df1f8f269c9a5baa082c146cf7c0f127b20b9ba4",
+    "frontend/manifest.webmanifest": "6696bc8ff59156b5a547a73eb1c18e329017cc71cef80792eaee3d1b0a26a4f2"
+  }
+}

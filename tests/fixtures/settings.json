@@ -1,0 +1,5 @@
+{
+  "app": {"debug": false, "log_level": "INFO", "default_theme": "dark-default"},
+  "obs": {"enabled": false, "host": "127.0.0.1", "port": 4455, "password": "fixture-only-not-a-real-secret", "timeout_seconds": 1},
+  "afk": {"min_interval_seconds": 210, "max_interval_seconds": 270}
+}

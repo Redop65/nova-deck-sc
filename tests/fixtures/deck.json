@@ -1,0 +1,62 @@
+{
+  "title": "NOVA DECK // SC",
+  "profiles": [
+    {
+      "id": "default", "name": "Default",
+      "pages": [
+        {
+          "id": "flight", "name": "Flight", "icon": "◇",
+          "buttons": [
+            {"id": "landing-gear", "name": "Landing Gear", "keys": "N", "color": "cyan", "icon": "assets/icons/landing-gear.svg"},
+            {"id": "quantum-drive", "name": "Quantum Drive", "keys": "B", "hold_ms": 1000, "color": "violet", "icon": "assets/icons/quantum.svg"},
+            {"id": "lights", "name": "Lights", "keys": "L", "color": "amber", "icon": "LUX"},
+            {"id": "decouple", "name": "Decouple", "keys": "C", "color": "orange"},
+            {"id": "wing-configuration", "name": "Wings", "keys": "Alt+K", "color": "green"},
+            {"id": "open-all-doors", "name": "Doors", "keys": "AltGr+Ñ", "color": "amber"},
+            {"id": "landing", "name": "Landing", "keys": "Alt+N", "color": "orange"}
+          ]
+        },
+        {
+          "id": "mobiglas", "name": "MobiGlas",
+          "buttons": [
+            {"id": "mobiglas-open", "name": "MobiGlas", "keys": "F1"},
+            {"id": "star-map", "name": "Star Map", "keys": "F2", "icon": "assets/icons/star-map.svg"},
+            {"id": "mobiglas-to-map", "name": "MobiGlas to Map", "type": "macro", "macro": [{"keys": "F1", "delay_after_ms": 500}, {"keys": "F2"}]}
+          ]
+        },
+        {
+          "id": "combat", "name": "Combat",
+          "buttons": [
+            {"id": "target-nearest", "name": "Target", "keys": "T"},
+            {"id": "missile-mode", "name": "Missiles", "keys": "Mouse4", "disabled": true}
+          ]
+        },
+        {"id": "mining", "name": "Mining", "buttons": [{"id": "mining-mode", "name": "Mining", "keys": "M"}]},
+        {"id": "fps", "name": "FPS", "buttons": [{"id": "inventory", "name": "Inventory", "keys": "I"}]},
+        {
+          "id": "camera-obs", "name": "Camera / OBS",
+          "buttons": [
+            {"id": "camera", "name": "Camera", "keys": "F4"},
+            {"id": "obs-record", "name": "REC", "type": "obs", "obsAction": "toggle_recording", "color": "red", "icon": "assets/icons/record.svg"},
+            {"id": "obs-scene", "name": "Scene", "type": "obs", "obsAction": "set_scene", "sceneName": "Test Scene"},
+            {"id": "obs-mic", "name": "Mic", "type": "obs", "obsAction": "toggle_mute", "inputName": "Test Mic"}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "prospector", "name": "Prospector",
+      "pages": [
+        {"id": "flight", "name": "Flight", "buttons": [{"id": "landing-gear", "name": "Landing Gear", "keys": "N"}]},
+        {"id": "mining", "name": "Mining", "buttons": [{"id": "mining-mode", "name": "Mining", "keys": "M"}]}
+      ]
+    },
+    {
+      "id": "vulture", "name": "Vulture",
+      "pages": [
+        {"id": "flight", "name": "Flight", "buttons": [{"id": "landing-gear", "name": "Landing Gear", "keys": "N"}]},
+        {"id": "salvage", "name": "Salvage", "buttons": [{"id": "salvage-mode", "name": "Salvage", "keys": "M"}]}
+      ]
+    }
+  ]
+}

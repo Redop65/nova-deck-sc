@@ -469,11 +469,24 @@ Esta versión no tiene login. **Cualquier dispositivo que pueda acceder al puert
 py -3 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
-pytest
+python -B -m pytest -q --tb=short -rx
 python -m app.main --test-mode
 ```
 
 Para probar con una copia de la configuración puedes usar `python -m app.main --test-mode --config ruta\buttons-copia.json`.
+
+**La suite automatizada y el servidor interactivo son distintos.** Las pruebas usan fixtures sintéticos y archivos temporales; bloquean el acceso a `config/` real, las teclas reales y las conexiones OBS. El servidor con `--test-mode` impide ejecutar acciones, pero el editor/importación todavía pueden escribir configuración real; `--config` no cambia la ruta de settings. No utilizarlo como suite aislada.
+
+## Preparación Dual Mode — Fase 0
+
+Esta fase protege DECK y prepara regresión; todavía no agrega MFD, selector de modo ni widgets. No modifica el diseño ni migra `buttons.json`.
+
+- [Línea base, respaldo privado y dependencias](docs/phase-0-baseline.md).
+- [Ejecutar pruebas aisladas y verificar estabilidad DECK](docs/phase-0-testing.md).
+- [Resultados, defectos conocidos y límites de verificación](docs/phase-0-results.md).
+- [Propuesta de Fase 1, pendiente de autorización](docs/phase-1-plan.md).
+
+En Windows, desde la raíz, ejecuta `.venv\Scripts\python.exe -B -m pytest -q --tb=short -rx`. No necesitas abrir Star Citizen ni OBS. Los `XFAIL` documentados reproducen defectos previos, no correcciones ya aplicadas; cualquier fallo nuevo debe investigarse antes de avanzar.
 
 La documentación interactiva de la API queda disponible localmente en `http://localhost:8765/docs`.
 
