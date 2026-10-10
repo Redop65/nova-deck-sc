@@ -30,7 +30,7 @@ def test_sequence_executes_steps_and_pauses_between_them(monkeypatch) -> None:
         lambda combo, hold_ms=0: events.append(("send", combo, hold_ms)),
     )
     monkeypatch.setattr(
-        "app.keyboard.sleep",
+        sender, "_wait",
         lambda seconds: events.append(("sleep", seconds)),
     )
 

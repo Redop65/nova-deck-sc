@@ -1,7 +1,7 @@
 import json
 from types import SimpleNamespace
 
-from fastapi.testclient import TestClient
+from tests.client import RevisionClient as TestClient
 import pytest
 
 

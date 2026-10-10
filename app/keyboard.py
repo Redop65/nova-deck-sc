@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from threading import Lock
-from time import sleep
+from threading import Lock, local
+
+from app.cancellation import Cancellation
 
 
 ALIASES = {
@@ -82,25 +83,93 @@ def parse_combo(combo: str) -> list[ParsedKey]:
     return parsed
 
 
+def press_and_release(keyboard, keys, wait, failed_release=None):
+    """Inert-testable primitive; release all own keys even after one failure."""
+    pressed = []
+    release_errors = []
+    try:
+        for index, key in enumerate(keys):
+            wait(0)
+            pressed.append(key)  # press may raise after reaching the OS
+            keyboard.press(key)
+            if index < len(keys) - 1:
+                wait(0.025)
+        wait(None)
+    finally:
+        for key in reversed(pressed):
+            try:
+                keyboard.release(key)
+            except Exception:
+                release_errors.append(key)
+                if failed_release is not None:
+                    failed_release(key)
+        if release_errors:
+            raise RuntimeError("No se pudieron liberar todas las teclas propias; cancela acciones para reintentar la liberación.")
+
+
 class KeyboardSender:
-    def __init__(self) -> None:
+    def __init__(self, cancellation: Cancellation | None = None, *, force_test_mode=False) -> None:
         self._lock = Lock()
+        self.cancellation = cancellation or Cancellation()
+        self._context = local()
+        self._unreleased = []
+        self._force_test_mode = force_test_mode
+
+    def _wait(self, seconds):
+        token = self._context.token
+        Cancellation.check(token)
+        token.wait(seconds)
+        Cancellation.check(token)
 
     def send(self, combo: str, hold_ms: int = 0) -> None:
+        parse_combo(combo)
+        if self._force_test_mode:
+            return
+        token = self.cancellation.token()
         with self._lock:
+            Cancellation.check(token)
+            self._context.token = token
             self._send_locked(combo, hold_ms)
 
     def send_sequence(self, steps: list[dict]) -> None:
+        # Validate every step before any output, including direct service calls.
+        for step in steps:
+            parse_combo(step["keys"])
+        if self._force_test_mode:
+            return
+        token = self.cancellation.token()
         with self._lock:
+            Cancellation.check(token)
+            self._context.token = token
             for index, step in enumerate(steps):
+                Cancellation.check(token)
                 self._send_locked(step["keys"], int(step.get("hold_ms", 0)))
                 if index < len(steps) - 1:
                     delay_ms = int(step.get("delay_after_ms", 0))
                     if delay_ms > 0:
-                        sleep(delay_ms / 1000)
+                        self._wait(delay_ms / 1000)
 
-    @staticmethod
-    def _send_locked(combo: str, hold_ms: int = 0) -> None:
+    def drain(self, timeout=2):
+        if not self._lock.acquire(timeout=timeout):
+            raise RuntimeError("El teclado todavía está terminando una acción; la salida permanece bloqueada.")
+        try:
+            remaining = []
+            for keyboard, key in self._unreleased:
+                try:
+                    keyboard.release(key)
+                except Exception:
+                    remaining.append((keyboard, key))
+            self._unreleased = remaining
+            if remaining:
+                raise RuntimeError("Hay teclas propias cuya liberación no se pudo confirmar; la salida permanece bloqueada.")
+        finally:
+            self._lock.release()
+
+    def _remember_unreleased(self, keyboard, key):
+        self._unreleased.append((keyboard, key))
+        self.cancellation.block()
+
+    def _send_locked(self, combo: str, hold_ms: int = 0) -> None:
         parsed = parse_combo(combo)
         try:
             from pynput.keyboard import Controller, Key, KeyCode
@@ -123,14 +192,8 @@ class KeyboardSender:
                 keys.append(item.name)
 
         keyboard = Controller()
-        pressed = []
-        try:
-            for index, key in enumerate(keys):
-                keyboard.press(key)
-                pressed.append(key)
-                if index < len(keys) - 1:
-                    sleep(0.025)
-            sleep(max(0.025, hold_ms / 1000))
-        finally:
-            for key in reversed(pressed):
-                keyboard.release(key)
+        press_and_release(
+            keyboard, keys,
+            lambda seconds: self._wait(max(0.025, hold_ms / 1000) if seconds is None else seconds),
+            lambda key: self._remember_unreleased(keyboard, key),
+        )

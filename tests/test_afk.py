@@ -4,9 +4,9 @@ import json
 from threading import Event
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.client import RevisionClient as TestClient
 
-from app.afk import AfkController
+from app.afk import AfkController, AfkModeConflict
 import pytest
 
 
@@ -110,13 +110,14 @@ def test_forced_test_mode_cannot_start_a_live_afk_cycle(app_factory):
     assert application.state.afk.status()["enabled"] is False
 
 
-def test_current_afk_mode_is_captured_when_cycle_starts():
-    # Characterization of an existing limitation: a second start does not
-    # alter a running controller. The inert callback cannot affect the PC.
+def test_running_afk_requires_explicit_stop_before_changing_mode():
+    # Reject a misleading transition; the callback cannot affect the PC.
     controller = AfkController(lambda key: None)
     try:
         assert controller.start(test_mode=False)["test_mode"] is False
-        assert controller.start(test_mode=True)["test_mode"] is False
+        with pytest.raises(AfkModeConflict):
+            controller.start(test_mode=True)
+        assert controller.status()["test_mode"] is False
     finally:
         controller.stop()
 

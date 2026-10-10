@@ -1,26 +1,30 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import socket
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from threading import Lock
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
-from app.afk import AfkController
-from app.backup import BackupError, BackupManager
+from app.afk import AfkController, AfkModeConflict
+from app.backup import BackupError, BackupManager, BackupWriteError
 from app.config import ButtonConfig
 from app.keyboard import KeyboardSender, parse_combo
 from app.models import AfkRequest, AfkSettingsRequest, ButtonInput, ButtonMutation, CommandRequest
 from app.obs import ObsController, ObsError
 from app.settings import load_app_settings, save_afk_range
+from app.persistence import PersistenceError, RevisionConflict, RevisionRequired
+from app.cancellation import ActionCancelled, Cancellation
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_VERSION = "1.2.1"
@@ -70,8 +74,17 @@ def create_app(
     # Debug aumenta los logs, pero no expone tracebacks HTTP a la red local.
     @asynccontextmanager
     async def lifespan(app_instance: FastAPI):
-        yield
-        app_instance.state.afk.stop()
+        if app_instance.state.cancellation.blocked:
+            cancel_actions(app_instance)
+        with app_instance.state.backup.store.locked():
+            recovered = load_app_settings(settings_path)
+            app_instance.state.runtime = recovered
+            app_instance.state.debug_mode = recovered.debug if debug_override is None else debug_override
+            app_instance.state.afk.configure_range(recovered.afk_min_delay_seconds, recovered.afk_max_delay_seconds)
+        try:
+            yield
+        finally:
+            cancel_actions(app_instance, resume=False)
 
     app = FastAPI(
         title="Star Citizen Deck", version=APP_VERSION, debug=False, lifespan=lifespan
@@ -79,16 +92,61 @@ def create_app(
     buttons_path = config_path or ROOT / "config" / "buttons.json"
     app.state.config = ButtonConfig(buttons_path)
     app.state.backup = BackupManager(buttons_path, settings_path, APP_VERSION)
-    app.state.keyboard = KeyboardSender()
+    app.state.cancellation = Cancellation()
+    app.state.stop_lock = Lock()
+    app.state.keyboard = KeyboardSender(app.state.cancellation, force_test_mode=force_test_mode)
     app.state.afk = AfkController(
         app.state.keyboard.send,
         min_delay_seconds=runtime.afk_min_delay_seconds,
         max_delay_seconds=runtime.afk_max_delay_seconds,
         logger=LOGGER,
+        force_test_mode=force_test_mode,
     )
-    app.state.obs = ObsController(settings_path)
+    app.state.obs = ObsController(settings_path, app.state.cancellation, force_test_mode=force_test_mode)
     app.state.force_test_mode = force_test_mode
     app.state.debug_mode = debug
+    app.state.runtime = runtime
+
+    def cancel_actions(application, resume=True):
+        with application.state.stop_lock:
+            application.state.cancellation.block()
+            # Keep blocked on ANY incomplete drain. Never return false success.
+            errors = []
+            for stop in (application.state.afk.stop, application.state.keyboard.drain, application.state.obs.drain):
+                try:
+                    stop()
+                except RuntimeError as exc:
+                    errors.append(str(exc))
+            if errors:
+                raise RuntimeError("Parada incompleta; la salida permanece bloqueada. " + " ".join(errors))
+            if resume:
+                application.state.cancellation.resume()
+            return {"ok": True, "afk_stopped": True, "pending_cancelled": True}
+
+    @app.post("/api/actions/cancel")
+    async def stop_actions():
+        try:
+            # Do not queue the stop behind commands occupying AnyIO's workers.
+            return await asyncio.to_thread(cancel_actions, app)
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    @app.exception_handler(PersistenceError)
+    async def persistence_error(request: Request, exc: PersistenceError):
+        code = 428 if isinstance(exc, RevisionRequired) else 412 if isinstance(exc, RevisionConflict) else 503
+        LOGGER.warning("Persistencia rechazada: %s", exc)
+        return JSONResponse(status_code=code, content={"detail": str(exc)})
+
+    def config_response(request: Request, response: Response, data: dict) -> dict:
+        revision = request.app.state.backup.store.revision()
+        response.headers["ETag"] = revision
+        response.headers["Cache-Control"] = "no-store"
+        return {**data, "revision": revision}
+
+    @app.get("/api/config/revision")
+    def config_revision(request: Request, response: Response) -> dict:
+        with request.app.state.backup.store.locked():
+            return config_response(request, response, {"ok": True})
 
     @app.middleware("http")
     async def request_log(request: Request, call_next):
@@ -106,7 +164,11 @@ def create_app(
         return response
 
     @app.get("/api/status")
-    def status(request: Request) -> dict:
+    def status(request: Request, response: Response) -> dict:
+        with request.app.state.backup.store.locked():
+            return status_locked(request, response)
+
+    def status_locked(request: Request, response: Response) -> dict:
         try:
             request.app.state.config.load()
             config_status = {
@@ -115,44 +177,53 @@ def create_app(
             }
         except RuntimeError as exc:
             config_status = {"ok": False, "error": str(exc), "warnings": []}
-        return {
+        return config_response(request, response, {
             "ok": True,
             "force_test_mode": request.app.state.force_test_mode,
+            "action_output_blocked": request.app.state.cancellation.blocked,
             "debug": request.app.state.debug_mode,
-            "default_theme": runtime.default_theme,
+            "default_theme": request.app.state.runtime.default_theme,
             "local_ip": local_ip(),
             "obs": request.app.state.obs.public_status(),
             "configuration": config_status,
-        }
+        })
 
     @app.get("/api/buttons")
-    def buttons(request: Request) -> dict:
+    def buttons(request: Request, response: Response) -> dict:
         try:
-            data = request.app.state.config.load()
-            profile = request.app.state.config.get_profile("default") or data["profiles"][0]
-            return {
-                "title": data.get("title", "NOVA DECK // SC"),
-                "pages": profile["pages"],
-                "warnings": request.app.state.config.issues(),
-            }
+            with request.app.state.backup.store.locked():
+                data = request.app.state.config.load()
+                profile = request.app.state.config.get_profile("default") or data["profiles"][0]
+                return config_response(request, response, {
+                    "title": data.get("title", "NOVA DECK // SC"), "pages": profile["pages"],
+                    "warnings": request.app.state.config.issues(),
+                })
+        except PersistenceError:
+            raise
         except RuntimeError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     @app.get("/api/profiles")
-    def profiles(request: Request) -> dict:
+    def profiles(request: Request, response: Response) -> dict:
         try:
-            data = request.app.state.config.load()
-            return {
-                "title": data.get("title", "NOVA DECK // SC"),
-                "profiles": request.app.state.config.list_profiles(),
-                "warnings": request.app.state.config.issues(),
-            }
+            with request.app.state.backup.store.locked():
+                data = request.app.state.config.load()
+                return config_response(request, response, {
+                    "title": data.get("title", "NOVA DECK // SC"),
+                    "profiles": request.app.state.config.list_profiles(), "warnings": request.app.state.config.issues(),
+                })
+        except PersistenceError:
+            raise
         except RuntimeError as exc:
             LOGGER.error("No se pudo cargar la configuración: %s", exc)
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     @app.get("/api/profiles/{profile_id}")
-    def profile(profile_id: str, request: Request) -> dict:
+    def profile(profile_id: str, request: Request, response: Response) -> dict:
+        with request.app.state.backup.store.locked():
+            return profile_locked(profile_id, request, response)
+
+    def profile_locked(profile_id: str, request: Request, response: Response) -> dict:
         try:
             selected = request.app.state.config.get_profile(profile_id)
         except RuntimeError as exc:
@@ -163,57 +234,65 @@ def create_app(
             issue for issue in request.app.state.config.issues()
             if issue["path"].startswith(f"profiles.{profile_id}.")
         ]
-        return {"profile": selected, "warnings": warnings}
+        return config_response(request, response, {"profile": selected, "warnings": warnings})
 
     @app.post("/api/buttons", status_code=201)
-    def create_button(payload: ButtonMutation, request: Request) -> dict:
+    def create_button(payload: ButtonMutation, request: Request, response: Response) -> dict:
         button = button_payload(payload)
         try:
-            safety_backup = request.app.state.backup.create_local_backup()
-            created = request.app.state.config.create_button(
-                payload.profile_id, payload.page_id, button
-            )
+            with request.app.state.backup.store.mutation(request.headers.get("If-Match")):
+                safety_backup = request.app.state.backup.create_local_backup()
+                created = request.app.state.config.create_button(payload.profile_id, payload.page_id, button)
+                return config_response(request, response, {"ok": True, "button": created, "local_backup": safety_backup})
+        except PersistenceError:
+            raise
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return {"ok": True, "button": created, "local_backup": safety_backup}
 
     @app.put("/api/buttons/{button_id}")
-    def update_button(button_id: str, payload: ButtonMutation, request: Request) -> dict:
+    def update_button(button_id: str, payload: ButtonMutation, request: Request, response: Response) -> dict:
         button = button_payload(payload)
         try:
-            safety_backup = request.app.state.backup.create_local_backup()
-            updated = request.app.state.config.update_button(
-                payload.profile_id, button_id, payload.page_id, button,
-                target_profile_id=payload.target_profile_id,
-                position=payload.position,
-            )
+            with request.app.state.backup.store.mutation(request.headers.get("If-Match")):
+                safety_backup = request.app.state.backup.create_local_backup()
+                updated = request.app.state.config.update_button(
+                    payload.profile_id, button_id, payload.page_id, button,
+                    target_profile_id=payload.target_profile_id, position=payload.position,
+                )
+                return config_response(request, response, {"ok": True, "button": updated, "local_backup": safety_backup})
+        except PersistenceError:
+            raise
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Botón no encontrado.") from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return {"ok": True, "button": updated, "local_backup": safety_backup}
 
     @app.delete("/api/buttons/{button_id}")
-    def delete_button(button_id: str, request: Request, profile_id: str = "default") -> dict:
+    def delete_button(button_id: str, request: Request, response: Response, profile_id: str = "default") -> dict:
         try:
-            safety_backup = request.app.state.backup.create_local_backup()
-            removed = request.app.state.config.delete_button(profile_id, button_id)
+            with request.app.state.backup.store.mutation(request.headers.get("If-Match")):
+                safety_backup = request.app.state.backup.create_local_backup()
+                removed = request.app.state.config.delete_button(profile_id, button_id)
+                return config_response(request, response, {"ok": True, "button": removed, "local_backup": safety_backup})
+        except PersistenceError:
+            raise
         except KeyError as exc:
             raise HTTPException(status_code=404, detail="Botón no encontrado.") from exc
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
-        return {"ok": True, "button": removed, "local_backup": safety_backup}
 
     @app.get("/api/backup/export")
     def export_backup(request: Request) -> Response:
         try:
-            backup = request.app.state.backup.export(include_secrets=False)
+            with request.app.state.backup.store.locked():
+                backup = request.app.state.backup.export(include_secrets=False)
+                revision = request.app.state.backup.store.revision()
         except BackupError as exc:
             LOGGER.error("No se pudo exportar el backup: %s", exc)
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -225,11 +304,12 @@ def create_app(
             headers={
                 "Content-Disposition": f'attachment; filename="{filename}"',
                 "Cache-Control": "no-store",
+                "ETag": revision,
             },
         )
 
     @app.post("/api/backup/import")
-    async def import_backup(request: Request) -> dict:
+    async def import_backup(request: Request, response: Response) -> dict:
         body = await request.body()
         if len(body) > 2 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="El backup supera el límite de 2 MB.")
@@ -238,9 +318,16 @@ def create_app(
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise HTTPException(status_code=422, detail=f"JSON mal formado: {exc}") from exc
         try:
-            result = request.app.state.backup.import_backup(payload)
-            request.app.state.config.invalidate()
-            request.app.state.config.load()
+            with request.app.state.backup.store.mutation(request.headers.get("If-Match")):
+                result = request.app.state.backup.import_backup(payload)
+                request.app.state.config.invalidate()
+                request.app.state.config.load()
+                result = config_response(request, response, {"ok": True, **result})
+        except PersistenceError:
+            raise
+        except BackupWriteError as exc:
+            LOGGER.warning("Importación fallida por almacenamiento: %s", exc)
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         except BackupError as exc:
             LOGGER.warning("Importación rechazada: %s", exc)
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -248,12 +335,20 @@ def create_app(
             LOGGER.exception("El backup fue escrito pero no se pudo recargar")
             raise HTTPException(status_code=500, detail=f"Backup importado, pero falló la recarga: {exc}") from exc
         LOGGER.info("Backup importado; respaldo local: %s", result["local_backup"])
-        return {"ok": True, **result}
+        return result
 
     @app.post("/api/commands")
     def command(payload: CommandRequest, request: Request) -> dict:
+        is_test = payload.test_mode or request.app.state.force_test_mode
         try:
-            button = request.app.state.config.get_button(payload.profile_id, payload.button_id)
+            token = None if is_test else request.app.state.cancellation.token()
+        except ActionCancelled as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        try:
+            with request.app.state.backup.store.locked():
+                button = request.app.state.config.get_button(payload.profile_id, payload.button_id)
+        except PersistenceError:
+            raise
         except RuntimeError as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
         if button is None:
@@ -272,23 +367,20 @@ def create_app(
         except (ValidationError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=f"Acción inválida: {exc}") from exc
 
-        is_test = payload.test_mode or request.app.state.force_test_mode
         if not is_test:
             try:
-                if action.action_type == "macro":
-                    request.app.state.keyboard.send_sequence(
-                        [step.model_dump() for step in action.macro]
-                    )
-                elif action.action_type == "hotkey":
-                    request.app.state.keyboard.send(action.keys, hold_ms=action.hold_ms)
-                else:
-                    request.app.state.obs.execute(
-                        action.obs_action,
-                        scene_name=action.scene_name,
-                        input_name=action.input_name,
-                        source_name=action.source_name,
-                        visible=action.visible,
-                    )
+                with request.app.state.cancellation.request_token(token):
+                    if action.action_type == "macro":
+                        request.app.state.keyboard.send_sequence([step.model_dump() for step in action.macro])
+                    elif action.action_type == "hotkey":
+                        request.app.state.keyboard.send(action.keys, hold_ms=action.hold_ms)
+                    else:
+                        request.app.state.obs.execute(
+                            action.obs_action, scene_name=action.scene_name,
+                            input_name=action.input_name, source_name=action.source_name, visible=action.visible,
+                        )
+            except ActionCancelled as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
             except (ValueError, RuntimeError, OSError, ObsError) as exc:
                 LOGGER.warning(
                     "Falló acción %s/%s (%s): %s",
@@ -337,24 +429,31 @@ def create_app(
 
     @app.put("/api/afk")
     def set_afk(payload: AfkRequest, request: Request) -> dict:
-        if payload.enabled:
-            status = request.app.state.afk.start(
-                test_mode=payload.test_mode or request.app.state.force_test_mode
-            )
-        else:
-            status = request.app.state.afk.stop()
+        try:
+            token = request.app.state.cancellation.token() if payload.enabled else None
+            with request.app.state.stop_lock:
+                if payload.enabled:
+                    with request.app.state.cancellation.request_token(token):
+                        request.app.state.cancellation.token()
+                        status = request.app.state.afk.start(test_mode=payload.test_mode or request.app.state.force_test_mode)
+                else:
+                    status = request.app.state.afk.stop()
+        except (AfkModeConflict, ActionCancelled) as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         return {"ok": True, **status}
 
     @app.put("/api/afk/settings")
-    def set_afk_settings(payload: AfkSettingsRequest, request: Request) -> dict:
+    def set_afk_settings(payload: AfkSettingsRequest, request: Request, response: Response) -> dict:
         try:
-            safety_backup = request.app.state.backup.create_local_backup()
-            save_afk_range(
-                settings_path, payload.min_interval_seconds, payload.max_interval_seconds
-            )
-            status = request.app.state.afk.configure_range(
-                payload.min_interval_seconds, payload.max_interval_seconds
-            )
+            with request.app.state.backup.store.mutation(request.headers.get("If-Match")):
+                safety_backup = request.app.state.backup.create_local_backup()
+                save_afk_range(settings_path, payload.min_interval_seconds, payload.max_interval_seconds)
+                status = request.app.state.afk.configure_range(payload.min_interval_seconds, payload.max_interval_seconds)
+                result = config_response(request, response, {"ok": True, "local_backup": safety_backup, **status})
+        except PersistenceError:
+            raise
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except RuntimeError as exc:
@@ -364,7 +463,7 @@ def create_app(
             payload.min_interval_seconds,
             payload.max_interval_seconds,
         )
-        return {"ok": True, "local_backup": safety_backup, **status}
+        return result
 
     frontend = ROOT / "frontend"
     app.mount(

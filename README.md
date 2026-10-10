@@ -486,7 +486,36 @@ Esta fase protege DECK y prepara regresión; todavía no agrega MFD, selector de
 - [Resultados, defectos conocidos y límites de verificación](docs/phase-0-results.md).
 - [Propuesta de Fase 1, pendiente de autorización](docs/phase-1-plan.md).
 
-En Windows, desde la raíz, ejecuta `.venv\Scripts\python.exe -B -m pytest -q --tb=short -rx`. No necesitas abrir Star Citizen ni OBS. Los `XFAIL` documentados reproducen defectos previos, no correcciones ya aplicadas; cualquier fallo nuevo debe investigarse antes de avanzar.
+En Windows, desde la raíz, ejecuta `.venv\Scripts\python.exe -B -m pytest -q --tb=short -rx`. No necesitas abrir Star Citizen ni OBS. El informe de Fase 0 conserva resultados históricos; consulta Fase 1A para las correcciones y el estado actual. Cualquier fallo nuevo debe investigarse antes de avanzar.
+
+## Estabilización del núcleo — Fase 1A
+
+Los cuatro fallos esperados de Fase 0 están corregidos. Esta fase no agrega MFD ni cambia el diseño del panel.
+
+- [Resultados, archivos modificados y límites](docs/phase-1a-results.md).
+- [Política aprobada de simulación, AFK y cancelación](docs/phase-1a-safety.md).
+
+### Ediciones desde varios dispositivos
+
+El editor, importación y rango AFK envían la revisión del archivo que viste. Si alguien guardó otro cambio, se rechaza tu operación y se conserva el formulario. No hay sobrescritura ni reintento automático. Copia tus cambios pendientes, recarga o vuelve a cargar el perfil, compara la configuración nueva y aplícalos conscientemente.
+
+Una pestaña antigua puede mostrar “Falta la revisión de configuración”: recarga la página del PC/celular. Los comandos normales de botones no necesitan revisión. Las herramientas que editen por API deben obtener el `ETag` de `/api/config/revision` o `/api/profiles/{id}` y enviarlo en `If-Match`; reciben `428` si falta y `412` si quedó obsoleto. No usar `If-Match: *` para omitir la protección.
+
+### TEST MODE y parada segura
+
+TEST MODE del navegador simula sus nuevas acciones; no es un interruptor global para otros dispositivos. Al activarlo se pide confirmación para detener AFK y cancelar acciones pendientes **de todo el PC**. Si la rechazas, las acciones compartidas pueden continuar. Si AFK ya está activo en otro modo, debes detenerlo antes de reiniciarlo; no se convierte silenciosamente entre real/prueba.
+
+La parada interrumpe holds/pausas, intenta liberar todas las teclas propias e invalida pasos y comandos pendientes. No deshace teclas ya recibidas por el juego ni acciones OBS ya enviadas. Si no puede confirmar la parada, la salida queda bloqueada y aparece un error; vuelve a confirmar cancelación cuando termine la llamada pendiente. Desactivar TEST MODE nunca reanuda un ciclo o macro anterior.
+
+La API de parada es `POST /api/actions/cancel`. Para un servidor completamente inerte, inicia `start-test.bat` / `python -m app.main --test-mode`: el bloqueo también está aplicado dentro de los servicios de teclado, OBS y AFK. Recuerda que ese servidor interactivo sí puede guardar desde el editor; la suite automatizada es la que usa archivos temporales.
+
+### Guardado y recuperación
+
+Backups con nombres únicos y creación sin sobrescribir copias existentes. Las escrituras se preparan en temporales únicos, se sincronizan y se reemplazan atómicamente. La importación registra primero un journal privado con los bytes anteriores; ante error restaura ambos archivos, incluida la ausencia original de settings. Tras una interrupción, se recupera antes de servir configuración.
+
+Si aparece “Recuperación pendiente”, detén el servidor y conserva `config/backups/` completo. No borres archivos `.transaction-*.json`: pueden contener la única copia exacta necesaria. Si hubo una edición externa o el disco sigue fallando, el servidor bloquea acceso/escrituras de configuración para evitar sobrescribirla. Corrige almacenamiento/permisos y reinicia; ante una edición externa, revisa y restaura manualmente una pareja de archivos coherente antes de retirar el journal. No subas estos archivos a GitHub: contienen settings y pueden incluir password OBS (base64 no es cifrado).
+
+Usa una sola instancia/worker del servidor para cada configuración. No edites JSON manualmente durante un guardado/importación; los locks coordinan los clientes de esta app, no otros procesos. El reinicio cambia las revisiones opacas y requiere recargar pestañas antes de editar.
 
 La documentación interactiva de la API queda disponible localmente en `http://localhost:8765/docs`.
 

@@ -5,13 +5,16 @@ import re
 import unicodedata
 from copy import deepcopy
 from pathlib import Path
-from threading import RLock
+import tempfile
+from hashlib import sha256
+import logging
 from typing import Any
 
 from pydantic import ValidationError
 
 from app.keyboard import parse_combo
 from app.models import ButtonInput
+from app.persistence import atomic_json_write, json_bytes, path_lock
 
 
 class ButtonConfig:
@@ -19,12 +22,13 @@ class ButtonConfig:
 
     def __init__(self, path: Path) -> None:
         self.path = path
-        self._lock = RLock()
+        self._lock = path_lock(path)
         self._mtime_ns = -1
         self._data: dict[str, Any] = {}
         self._source_data: dict[str, Any] = {}
         self._buttons: dict[str, dict[str, dict[str, Any]]] = {}
         self._issues: list[dict[str, str]] = []
+        self._fingerprint = None
 
     def load(self) -> dict[str, Any]:
         with self._lock:
@@ -32,12 +36,14 @@ class ButtonConfig:
                 mtime_ns = self.path.stat().st_mtime_ns
             except OSError as exc:
                 raise RuntimeError(f"No se pudo leer {self.path}: {exc}") from exc
-            if mtime_ns == self._mtime_ns:
-                return self._data
-
             try:
-                raw = json.loads(self.path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError) as exc:
+                content = self.path.read_bytes()
+                fingerprint = sha256(content).digest()
+                if mtime_ns == self._mtime_ns and fingerprint == self._fingerprint:
+                    return self._data
+                raw = json.loads(content)
+                json_bytes(raw)
+            except (OSError, ValueError) as exc:
                 raise RuntimeError(f"Configuración inválida: {exc}") from exc
 
             source = self._normalize(raw)
@@ -47,7 +53,7 @@ class ButtonConfig:
             buttons: dict[str, dict[str, dict[str, Any]]] = {}
             issues: list[dict[str, str]] = []
             for profile_index, profile in enumerate(profiles):
-                if not isinstance(profile, dict) or not profile.get("id") or not profile.get("name"):
+                if not isinstance(profile, dict) or any(not isinstance(profile.get(key), str) or not profile[key].strip() for key in ("id", "name")):
                     raise RuntimeError(f"profiles[{profile_index}]: cada perfil necesita 'id' y 'name'.")
                 if profile["id"] in profile_ids:
                     raise RuntimeError(f"profiles[{profile_index}]: ID de perfil duplicado '{profile['id']}'.")
@@ -70,6 +76,7 @@ class ButtonConfig:
             self._buttons = buttons
             self._issues = issues
             self._mtime_ns = mtime_ns
+            self._fingerprint = fingerprint
             return self._data
 
     @classmethod
@@ -119,7 +126,7 @@ class ButtonConfig:
         buttons: dict[str, dict[str, Any]], page_ids: set[str],
         issues: list[dict[str, str]],
     ) -> None:
-        if not isinstance(page, dict) or not page.get("id") or not page.get("name"):
+        if not isinstance(page, dict) or any(not isinstance(page.get(key), str) or not page[key].strip() for key in ("id", "name")):
             raise RuntimeError(f"Perfil '{profile_id}': cada página necesita 'id' y 'name'.")
         if page["id"] in page_ids:
             raise RuntimeError(f"Perfil '{profile_id}': ID de página duplicado '{page['id']}'.")
@@ -194,6 +201,7 @@ class ButtonConfig:
         self, profile_id: str, page_id: str, button: dict[str, Any]
     ) -> dict[str, Any]:
         with self._lock:
+            self._validate_action(button)
             self.load()
             data = deepcopy(self._source_data)
             if button["id"] in self._buttons.get(profile_id, {}):
@@ -209,6 +217,7 @@ class ButtonConfig:
         target_profile_id: str | None = None, position: int | None = None,
     ) -> dict[str, Any]:
         with self._lock:
+            self._validate_action(button)
             self.load()
             data = deepcopy(self._source_data)
             source_profile = self._find_profile(data, profile_id)
@@ -243,6 +252,13 @@ class ButtonConfig:
             return removed
 
     @staticmethod
+    def _validate_action(button):
+        action = ButtonInput.model_validate(button)
+        if not action.disabled:
+            for keys in ([step.keys for step in action.macro] if action.action_type == "macro" else [action.keys] if action.action_type == "hotkey" else []):
+                parse_combo(keys)
+
+    @staticmethod
     def _find_profile(data: dict[str, Any], profile_id: str) -> dict[str, Any]:
         for profile in data["profiles"]:
             if profile["id"] == profile_id:
@@ -267,18 +283,23 @@ class ButtonConfig:
         return None, None
 
     def _write(self, data: dict[str, Any]) -> None:
-        temporary = self.path.with_suffix(f"{self.path.suffix}.tmp")
+        temporary = None
         try:
-            temporary.write_text(
-                json.dumps(data, ensure_ascii=False, indent=2) + "\n",
-                encoding="utf-8",
-            )
-            temporary.replace(self.path)
-        except OSError as exc:
-            try:
-                temporary.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise RuntimeError(f"No se pudo guardar {self.path}: {exc}") from exc
+            # Validate structure before replacing; preserve existing per-button
+            # warnings so the editor can repair a partially invalid catalogue.
+            with tempfile.NamedTemporaryFile(prefix=".validate-buttons-", suffix=".json", dir=self.path.parent, delete=False) as stream:
+                temporary = Path(stream.name)
+                stream.write(json_bytes(data))
+            candidate = ButtonConfig(temporary)
+            candidate.load()
+            atomic_json_write(self.path, data)
+        except (OSError, ValueError, TypeError) as exc:
+            raise RuntimeError("No se pudo guardar el catálogo; el archivo anterior se conserva.") from exc
+        finally:
+            if temporary is not None:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    logging.getLogger("nova_deck").warning("No se pudo retirar un temporal de validación del catálogo.")
         self._mtime_ns = -1
         self.load()

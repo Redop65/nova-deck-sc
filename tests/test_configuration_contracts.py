@@ -1,7 +1,7 @@
 from copy import deepcopy
 import json
 
-from fastapi.testclient import TestClient
+from tests.client import RevisionClient as TestClient
 import pytest
 
 from app.backup import BackupError, BackupManager

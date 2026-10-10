@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from threading import Event
 
-from fastapi.testclient import TestClient
+from tests.client import RevisionClient as TestClient
 import pytest
 
 from app.keyboard import KeyboardSender
@@ -71,7 +71,7 @@ def test_macro_and_hotkey_share_one_serial_execution_lock(monkeypatch):
             assert release.wait(2)
 
     monkeypatch.setattr(sender, "_send_locked", inert_key)
-    monkeypatch.setattr("app.keyboard.sleep", lambda seconds: events.append(("delay", seconds)))
+    monkeypatch.setattr(sender, "_wait", lambda seconds: events.append(("delay", seconds)))
     with ThreadPoolExecutor(max_workers=2) as pool:
         macro = pool.submit(sender.send_sequence, [{"keys": "F1", "delay_after_ms": 500}, {"keys": "F2", "hold_ms": 100}])
         try:
@@ -95,14 +95,17 @@ def test_simultaneous_clients_preserve_buttons_with_inert_backups(app_factory, m
         with ThreadPoolExecutor(max_workers=2) as pool:
             first = pool.submit(create, phone, "phone")
             second = pool.submit(create, tablet, "tablet")
-            assert first.result(timeout=5).status_code == 201
-            assert second.result(timeout=5).status_code == 201
+            results = [first.result(timeout=5), second.result(timeout=5)]
+            assert all(result.status_code in {201, 412} for result in results)
+            for client, suffix, result in zip((phone, tablet), ("phone", "tablet"), results):
+                if result.status_code == 412:
+                    # Explicit reload/retry of independent creates only.
+                    assert create(client, suffix).status_code == 201
         pages = phone.get("/api/profiles/default").json()["profile"]["pages"]
         ids = {button["id"] for page in pages for button in page["buttons"]}
         assert {"concurrent-phone", "concurrent-tablet"} <= ids
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="BASE-01: backups share a filename when clock timestamps coincide")
 def test_local_backups_have_distinct_names_when_clock_timestamps_coincide(app_factory, monkeypatch):
     class FrozenClock:
         @staticmethod
@@ -117,17 +120,18 @@ def test_local_backups_have_distinct_names_when_clock_timestamps_coincide(app_fa
     assert len(list(manager.backups_dir.glob("before-import-*.json"))) == 2
 
 
-def test_current_editor_uses_last_write_without_conflict_detection(app_factory):
-    # Baseline limitation, not the future MFD concurrency acceptance test.
+def test_editor_rejects_stale_write_without_replacing_first_edit(app_factory):
     application = app_factory()
     with TestClient(application) as phone, TestClient(application) as tablet:
         original = phone.get("/api/profiles/default").json()["profile"]["pages"][0]["buttons"][0]
-        for client, name in ((phone, "First edit"), (tablet, "Second edit")):
-            result = client.put("/api/buttons/landing-gear", json={"page_id": "flight", "button": {**original, "name": name}})
-            assert result.status_code == 200
+        revision = tablet.get("/api/profiles/default").headers["ETag"]
+        first = phone.put("/api/buttons/landing-gear", headers={"If-Match": revision}, json={"page_id": "flight", "button": {**original, "name": "First edit"}})
+        second = tablet.put("/api/buttons/landing-gear", headers={"If-Match": revision}, json={"page_id": "flight", "button": {**original, "name": "Second edit"}})
+        assert first.status_code == 200
+        assert second.status_code == 412
         pages = phone.get("/api/profiles/default").json()["profile"]["pages"]
         latest = next(button for page in pages for button in page["buttons"] if button["id"] == "landing-gear")
-        assert latest["name"] == "Second edit"
+        assert latest["name"] == "First edit"
 
 
 @pytest.mark.parametrize("button_id", ["landing-gear", "mobiglas-to-map", "obs-record"])
@@ -178,9 +182,11 @@ def test_keyboard_error_is_clear_and_does_not_break_later_commands(app_factory, 
         assert later.json()["test_mode"] is True
 
 
-def test_frontend_is_identical_to_phase0_visual_baseline():
+def test_layout_styles_and_manifest_match_phase0_visual_baseline():
     baseline = json.loads((Path(__file__).parent / "fixtures" / "frontend-baseline.json").read_text(encoding="utf-8"))
     for relative, expected in baseline["sha256"].items():
+        if relative == "frontend/assets/app.js":
+            continue  # Phase 1A changes protocol/safety only; style/markup stay exact.
         content = (ROOT / relative).read_text(encoding="utf-8")
         assert sha256(content.encode("utf-8")).hexdigest() == expected, relative
 
@@ -217,6 +223,18 @@ def test_frontend_dom_preferences_and_theme_contracts():
     assert set(re.findall(r'localStorage\.(?:getItem|setItem)\("([^"]+)"', script)) == {
         "nova-deck-profile", "nova-deck-test", "nova-deck-cockpit", "nova-deck-theme",
     }
+
+
+def test_frontend_awaited_helpers_exist_and_drafts_keep_their_revision():
+    script = (ROOT / "frontend/assets/app.js").read_text(encoding="utf-8")
+    declared = set(re.findall(r"function\s+(\w+)\(", script))
+    awaited = set(re.findall(r"await\s+(\w+)\(", script))
+    assert awaited <= declared | {"fetch"}
+    assert script.count("revision: state.editingRevision") == 4
+    assert 'headers.set("If-Match"' in script
+    assert 'requestJson("/api/actions/cancel"' in script
+    assert "if (window.confirm(" in script
+    assert "const testMode = testToggle.checked || state.forceTestMode" in script
 
 
 @pytest.mark.parametrize("relative", ["/config/buttons.json", "/config/settings.json", "/config/backups/backup.json", "/assets/../config/settings.json", "/assets/icons/../../config/settings.json"])

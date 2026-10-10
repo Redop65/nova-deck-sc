@@ -3,6 +3,7 @@ const state = {
   forceTestMode: false, editingId: null, editingProfile: null,
   editingPage: null, editingPosition: null, editingItem: null,
   deckEditMode: false, cockpitMode: false, configWarnings: [],
+  configRevision: null, editingRevision: null,
 };
 const colors = new Set(["cyan", "blue", "violet", "amber", "orange", "green", "red"]);
 const themes = new Set(["dark-default", "space-blue", "amber-cockpit", "red-alert", "industrial-mining"]);
@@ -30,7 +31,7 @@ const reminderWidget = document.querySelector("#activity-reminder");
 const reminderToggle = document.querySelector("#reminder-toggle");
 const reminderCountdown = document.querySelector("#reminder-countdown");
 const reminderInterval = document.querySelector("#reminder-interval");
-const reminderState = { armed: false, minIntervalSeconds: 210, maxIntervalSeconds: 270, poll: null };
+const reminderState = { armed: false, minIntervalSeconds: 210, maxIntervalSeconds: 270, poll: null, unsavedRange: false, warnedLiveInTest: false };
 const fullscreenToggle = document.querySelector("#fullscreen-toggle");
 const cockpitToggle = document.querySelector("#cockpit-toggle");
 const themeSelect = document.querySelector("#theme-select");
@@ -86,9 +87,27 @@ profileSelect.addEventListener("change", async () => {
 });
 
 testToggle.checked = localStorage.getItem("nova-deck-test") === "true";
-testToggle.addEventListener("change", () => {
+testToggle.addEventListener("change", async () => {
+  if (testToggle.checked) {
+    testToggle.disabled = true;
+    try {
+      if (window.confirm("TEST MODE bloqueará las nuevas acciones de este dispositivo. ¿Detener también AFK y cancelar las acciones pendientes del PC? Afectará a todos los dispositivos y no se reanudarán automáticamente.")) {
+        await requestJson("/api/actions/cancel", { method: "POST" });
+        await syncAfkStatus();
+        writeLog("TEST MODE // SHARED ACTIONS STOPPED", "success");
+      } else {
+        showToast("Prueba local activada. AFK y acciones de otros dispositivos pueden seguir activos.");
+        writeLog("LOCAL TEST MODE // SHARED ACTIONS MAY STILL BE ACTIVE", "warning");
+      }
+    } catch (error) {
+      showToast(`No se confirmó la parada compartida: ${error.message}`);
+      writeLog(`STOP ERROR // ${error.message}`, "error");
+    } finally {
+      testToggle.disabled = state.forceTestMode;
+    }
+  }
   localStorage.setItem("nova-deck-test", testToggle.checked);
-  writeLog(testToggle.checked ? "TEST MODE ENABLED // KEY OUTPUT BLOCKED" : "LIVE MODE ENABLED // KEY OUTPUT ARMED");
+  if (!testToggle.checked) writeLog("LIVE MODE SELECTED // EXPLICIT NEW ACTIONS ONLY; NO AUTOMATIC RESUME");
   const activePage = state.pages.find((page) => page.id === state.activePage);
   renderTelemetry(activePage);
 });
@@ -196,6 +215,7 @@ function parseAfkRange(value) {
 }
 
 async function saveActivityInterval() {
+  reminderState.unsavedRange = true;
   const range = parseAfkRange(reminderInterval.value);
   if (!range) {
     reminderInterval.value = intervalRangeLabel(
@@ -214,14 +234,12 @@ async function saveActivityInterval() {
         max_interval_seconds: range.maxIntervalSeconds,
       }),
     });
+    reminderState.unsavedRange = false;
     renderAfkStatus(result);
     const label = intervalRangeLabel(result.min_delay_seconds, result.max_delay_seconds);
     writeLog(`AFK RANGE SET // ${label} MIN`, "success");
     showToast("Rango AFK guardado");
   } catch (error) {
-    reminderInterval.value = intervalRangeLabel(
-      reminderState.minIntervalSeconds, reminderState.maxIntervalSeconds,
-    );
     writeLog(`AFK RANGE ERROR // ${error.message}`, "error");
     showToast(error.message);
   } finally {
@@ -231,11 +249,17 @@ async function saveActivityInterval() {
 
 function renderAfkStatus(status) {
   reminderState.armed = Boolean(status.enabled);
+  const liveAfkInTest = reminderState.armed && !status.test_mode && testToggle.checked;
+  if (liveAfkInTest && !reminderState.warnedLiveInTest) {
+    writeLog("LOCAL TEST MODE // SHARED AFK IS STILL LIVE; STOP EXPLICITLY", "warning");
+    showToast("AFK compartido sigue en modo real. Detén el ciclo o confirma la cancelación desde TEST MODE.");
+  }
+  reminderState.warnedLiveInTest = liveAfkInTest;
   reminderState.minIntervalSeconds = Number(status.min_delay_seconds)
     || reminderState.minIntervalSeconds;
   reminderState.maxIntervalSeconds = Number(status.max_delay_seconds)
     || reminderState.maxIntervalSeconds;
-  if (document.activeElement !== reminderInterval) {
+  if (!reminderState.unsavedRange && document.activeElement !== reminderInterval) {
     reminderInterval.value = intervalRangeLabel(
       reminderState.minIntervalSeconds, reminderState.maxIntervalSeconds,
     );
@@ -322,6 +346,7 @@ function renderProfileOptions() {
 
 async function loadProfile(profileId) {
   const result = await requestJson(`/api/profiles/${encodeURIComponent(profileId)}`);
+  state.configRevision = result.revision;
   state.activeProfile = result.profile.id;
   state.pages = result.profile.pages;
   state.activePage = state.pages[0]?.id || null;
@@ -465,6 +490,7 @@ function renderEditorList() {
 }
 
 function startNewButton() {
+  state.editingRevision = state.configRevision;
   state.editingId = null;
   state.editingProfile = null;
   state.editingPage = null;
@@ -489,6 +515,7 @@ function startNewButton() {
 }
 
 function editButton(pageId, item, position = null) {
+  state.editingRevision = state.configRevision;
   state.editingId = item.id;
   state.editingProfile = state.activeProfile;
   state.editingPage = pageId;
@@ -559,6 +586,15 @@ function formPayload() {
 }
 
 async function requestJson(url, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const changesConfig = ["POST", "PUT", "DELETE"].includes(method) &&
+    (url === "/api/buttons" || url.startsWith("/api/buttons/") ||
+      url === "/api/backup/import" || url === "/api/afk/settings");
+  if (changesConfig) {
+    const headers = new Headers(options.headers || {});
+    headers.set("If-Match", options.revision || state.configRevision || "");
+    options = { ...options, headers };
+  }
   let response;
   try {
     response = await fetch(url, options);
@@ -576,6 +612,7 @@ async function requestJson(url, options = {}) {
     const detail = Array.isArray(body.detail) ? body.detail.map((item) => item.msg).join("; ") : body.detail;
     throw new Error(detail || `HTTP ${response.status}`);
   }
+  if (changesConfig && body.revision) state.configRevision = body.revision;
   return body;
 }
 
@@ -604,6 +641,7 @@ async function exportBackup() {
 }
 
 async function importBackup(event) {
+  const revision = state.configRevision;
   const file = event.target.files?.[0];
   event.target.value = "";
   if (!file) return;
@@ -628,6 +666,7 @@ async function importBackup(event) {
   if (!window.confirm(`${warning}\n\nSe creará primero un backup local automático. ¿Continuar?`)) return;
   try {
     const result = await requestJson("/api/backup/import", {
+      revision,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: text,
@@ -650,6 +689,7 @@ async function importBackup(event) {
 
 async function reloadConfiguration() {
   const config = await requestJson(`/api/profiles/${encodeURIComponent(state.activeProfile)}`);
+  state.configRevision = config.revision;
   state.pages = config.profile.pages;
   state.configWarnings = config.warnings || [];
   if (!state.pages.some((page) => page.id === state.activePage)) state.activePage = state.pages[0].id;
@@ -667,6 +707,7 @@ async function saveButton(event) {
   try {
     const payload = formPayload();
     const result = await requestJson(url, {
+      revision: state.editingRevision,
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -697,6 +738,7 @@ async function duplicateCurrentButton() {
   copy.name = `${copy.name} Copy`;
   try {
     const result = await requestJson("/api/buttons", {
+      revision: state.editingRevision,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -721,6 +763,7 @@ async function moveCurrentButton(direction) {
   payload.position = Math.max(0, state.editingPosition + direction);
   try {
     const result = await requestJson(`/api/buttons/${encodeURIComponent(state.editingId)}`, {
+      revision: state.editingRevision,
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -743,7 +786,7 @@ async function deleteCurrentButton() {
   try {
     const result = await requestJson(
       `/api/buttons/${encodeURIComponent(id)}?profile_id=${encodeURIComponent(state.editingProfile || state.activeProfile)}`,
-      { method: "DELETE" },
+      { method: "DELETE", revision: state.editingRevision },
     );
     state.editingId = null;
     await reloadConfiguration();
@@ -818,6 +861,8 @@ function createDeckButton(item, index) {
 }
 
 async function sendCommand(item, element) {
+  const profileId = state.activeProfile;
+  const testMode = testToggle.checked || state.forceTestMode;
   element.classList.remove("success", "error");
   element.classList.add("firing", "active");
   navigator.vibrate?.(25);
@@ -828,9 +873,9 @@ async function sendCommand(item, element) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        profile_id: state.activeProfile,
+        profile_id: profileId,
         button_id: item.id,
-        test_mode: testToggle.checked,
+        test_mode: testMode,
       }),
     });
     const body = await response.json();

@@ -8,6 +8,10 @@ from time import monotonic
 from typing import Callable
 
 
+class AfkModeConflict(RuntimeError):
+    pass
+
+
 class AfkController:
     """Ejecuta F2 en el PC sin depender del ciclo de vida del navegador móvil."""
 
@@ -18,6 +22,7 @@ class AfkController:
         min_delay_seconds: float = 210,
         max_delay_seconds: float = 270,
         logger: logging.Logger | None = None,
+        force_test_mode: bool = False,
     ) -> None:
         self._send_key = send_key
         self._min_delay = min_delay_seconds
@@ -31,11 +36,17 @@ class AfkController:
         self._next_run = 0.0
         self._last_run: str | None = None
         self._last_error: str | None = None
+        self._force_test_mode = force_test_mode
 
     def start(self, *, test_mode: bool = False) -> dict:
+        test_mode = test_mode or self._force_test_mode
         with self._lock:
             if self._enabled:
+                if test_mode != self._test_mode:
+                    raise AfkModeConflict("AFK ya está activo en otro modo. Detén el ciclo explícitamente antes de reiniciarlo en prueba o real.")
                 return self._status_locked()
+            if self._thread is not None and self._thread.is_alive():
+                raise AfkModeConflict("AFK todavía se está deteniendo; espera y vuelve a intentar.")
             self._enabled = True
             self._test_mode = test_mode
             self._last_error = None
@@ -53,9 +64,13 @@ class AfkController:
             self._next_run = 0.0
             self._wake.set()
             thread = self._thread
-            self._thread = None
         if thread and thread is not current_thread():
             thread.join(timeout=1)
+            if thread.is_alive():
+                raise RuntimeError("AFK todavía está terminando una acción; no se iniciará otro ciclo.")
+        with self._lock:
+            if self._thread is thread:
+                self._thread = None
         self._logger.info("Modo AFK desactivado")
         return self.status()
 

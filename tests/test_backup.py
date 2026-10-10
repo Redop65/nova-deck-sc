@@ -3,7 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from tests.client import RevisionClient as TestClient
 
 from app.backup import BackupError, BackupManager
 

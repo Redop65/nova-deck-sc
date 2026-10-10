@@ -8,7 +8,8 @@ from typing import Any
 from uuid import uuid4
 
 from app.config import ButtonConfig
-from app.settings import MAX_AFK_INTERVAL_SECONDS, MIN_AFK_INTERVAL_SECONDS, THEMES
+from app.persistence import ConfigurationStore, PersistenceError, RecoveryError, atomic_json_write, json_bytes
+from app.settings import validate_settings
 
 BACKUP_FORMAT = "nova-deck-backup"
 BACKUP_VERSION = 1
@@ -18,14 +19,23 @@ class BackupError(RuntimeError):
     pass
 
 
+class BackupWriteError(BackupError):
+    pass
+
+
 class BackupManager:
     def __init__(self, buttons_path: Path, settings_path: Path, app_version: str) -> None:
         self.buttons_path = buttons_path
         self.settings_path = settings_path
         self.app_version = app_version
         self.backups_dir = buttons_path.parent / "backups"
+        self.store = ConfigurationStore(buttons_path, settings_path)
 
     def export(self, include_secrets: bool = False) -> dict[str, Any]:
+        with self.store.locked():
+            return self._export_locked(include_secrets)
+
+    def _export_locked(self, include_secrets: bool) -> dict[str, Any]:
         buttons = ButtonConfig(self.buttons_path)
         try:
             button_data = buttons.export_data()
@@ -48,6 +58,10 @@ class BackupManager:
         }
 
     def import_backup(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self.store.locked():
+            return self._import_locked(payload)
+
+    def _import_locked(self, payload: dict[str, Any]) -> dict[str, Any]:
         buttons, imported_settings, password_included, legacy = self._unpack(payload)
         self._validate_buttons(buttons)
         if imported_settings is not None:
@@ -62,17 +76,15 @@ class BackupManager:
                 settings_to_write.setdefault("obs", {})["password"] = existing
 
         local_backup = self._save_local_backup()
-        old_buttons = self.buttons_path.read_bytes()
-        old_settings = self.settings_path.read_bytes() if self.settings_path.exists() else None
+        changes = {"buttons": buttons}
+        if settings_to_write is not None:
+            changes["settings"] = settings_to_write
         try:
-            self._atomic_json_write(self.buttons_path, buttons)
-            if settings_to_write is not None:
-                self._atomic_json_write(self.settings_path, settings_to_write)
-        except OSError as exc:
-            self.buttons_path.write_bytes(old_buttons)
-            if old_settings is not None:
-                self.settings_path.write_bytes(old_settings)
-            raise BackupError(f"No se pudo aplicar el backup; se restauró la configuración anterior: {exc}") from exc
+            self.store.replace_many(changes, self._atomic_json_write)
+        except RecoveryError:
+            raise
+        except PersistenceError as exc:
+            raise BackupWriteError(str(exc)) from exc
 
         return {
             "local_backup": local_backup.name,
@@ -83,7 +95,8 @@ class BackupManager:
 
     def create_local_backup(self) -> str:
         """Create a full PC-local safety copy and return only its filename."""
-        return self._save_local_backup().name
+        with self.store.locked():
+            return self._save_local_backup().name
 
     def _unpack(
         self, payload: dict[str, Any]
@@ -116,6 +129,7 @@ class BackupManager:
         self.backups_dir.mkdir(parents=True, exist_ok=True)
         validation_path = self.backups_dir / f".validate-{uuid4().hex}.json"
         try:
+            json_bytes(data)
             validation_path.write_text(
                 json.dumps(data, ensure_ascii=False), encoding="utf-8"
             )
@@ -136,56 +150,10 @@ class BackupManager:
 
     @staticmethod
     def _validate_settings(settings: dict[str, Any]) -> None:
-        app = settings.get("app", {})
-        obs = settings.get("obs", {})
-        afk = settings.get("afk", {})
-        if not isinstance(app, dict) or not isinstance(obs, dict) or not isinstance(afk, dict):
-            raise BackupError("settings.app, settings.obs y settings.afk deben ser objetos.")
-        if "debug" in app and not isinstance(app["debug"], bool):
-            raise BackupError("settings.app.debug debe ser true o false.")
-        if "log_level" in app and str(app["log_level"]).upper() not in {
-            "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"
-        }:
-            raise BackupError("settings.app.log_level no es válido.")
-        if "default_theme" in app and app["default_theme"] not in THEMES:
-            raise BackupError("settings.app.default_theme no es válido.")
-        if "enabled" in obs and not isinstance(obs["enabled"], bool):
-            raise BackupError("settings.obs.enabled debe ser true o false.")
         try:
-            port = int(obs.get("port", 4455))
-            timeout = int(obs.get("timeout_seconds", 3))
-        except (TypeError, ValueError) as exc:
-            raise BackupError("Puerto o timeout de OBS inválido.") from exc
-        if not 1 <= port <= 65535:
-            raise BackupError("settings.obs.port debe estar entre 1 y 65535.")
-        if not 1 <= timeout <= 15:
-            raise BackupError("settings.obs.timeout_seconds debe estar entre 1 y 15.")
-        for field in ("host", "password"):
-            if field in obs and not isinstance(obs[field], str):
-                raise BackupError(f"settings.obs.{field} debe ser texto.")
-        if "interval_seconds" in afk and (
-            isinstance(afk["interval_seconds"], bool)
-            or not isinstance(afk["interval_seconds"], int)
-            or not MIN_AFK_INTERVAL_SECONDS <= afk["interval_seconds"] <= MAX_AFK_INTERVAL_SECONDS
-        ):
-            raise BackupError("settings.afk.interval_seconds debe estar entre 60 y 1800.")
-        has_minimum = "min_interval_seconds" in afk
-        has_maximum = "max_interval_seconds" in afk
-        if has_minimum != has_maximum:
-            raise BackupError("settings.afk requiere min_interval_seconds y max_interval_seconds juntos.")
-        if has_minimum:
-            minimum = afk["min_interval_seconds"]
-            maximum = afk["max_interval_seconds"]
-            if (
-                isinstance(minimum, bool) or isinstance(maximum, bool)
-                or not isinstance(minimum, int) or not isinstance(maximum, int)
-                or not MIN_AFK_INTERVAL_SECONDS <= minimum <= MAX_AFK_INTERVAL_SECONDS
-                or not MIN_AFK_INTERVAL_SECONDS <= maximum <= MAX_AFK_INTERVAL_SECONDS
-                or minimum > maximum
-            ):
-                raise BackupError(
-                    "settings.afk.min_interval_seconds y max_interval_seconds deben estar entre 60 y 1800 y en orden."
-                )
+            validate_settings(settings)
+        except (ValueError, TypeError) as exc:
+            raise BackupError(str(exc)) from exc
 
     def _read_settings(self) -> dict[str, Any]:
         if not self.settings_path.exists():
@@ -202,20 +170,16 @@ class BackupManager:
     def _save_local_backup(self) -> Path:
         self.backups_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        destination = self.backups_dir / f"before-import-{stamp}.json"
-        self._atomic_json_write(destination, self.export(include_secrets=True))
+        destination = self.backups_dir / f"before-import-{stamp}-{uuid4().hex}.json"
+        try:
+            atomic_json_write(destination, self.export(include_secrets=True), exclusive=True)
+        except OSError as exc:
+            raise BackupWriteError("No se pudo crear el respaldo local; no se modificó la configuración.") from exc
         return destination
 
     @staticmethod
     def _atomic_json_write(path: Path, data: dict[str, Any]) -> None:
-        temporary = path.with_suffix(f"{path.suffix}.tmp")
-        try:
-            temporary.write_text(
-                json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        atomic_json_write(path, data)
 
     @staticmethod
     def _icon_references(buttons: dict[str, Any]) -> list[str]:

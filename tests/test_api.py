@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+from tests.client import RevisionClient as TestClient
 
 
 def profile_pages(data: dict, profile_id: str = "default") -> list[dict]:

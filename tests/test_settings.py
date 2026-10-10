@@ -63,7 +63,6 @@ def test_invalid_settings_fall_back_safely(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("payload", [[], {"app": None}, {"app": []}])
-@pytest.mark.xfail(strict=True, raises=AttributeError, reason="BASE-04: settings loader does not validate object shapes")
 def test_non_object_settings_fall_back_without_unhandled_exception(tmp_path, payload):
     path = tmp_path / "settings.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
