@@ -8,7 +8,8 @@ export function createApiClient({
     const method = (options.method || "GET").toUpperCase();
     const changesConfig = ["POST", "PUT", "DELETE"].includes(method) &&
       (url === "/api/buttons" || url.startsWith("/api/buttons/") ||
-        url === "/api/backup/import" || url === "/api/afk/settings");
+        url === "/api/backup/import" || url === "/api/afk/settings" ||
+        (method === "PUT" && url.startsWith("/api/mfd/")));
     const { revision, ...requestOptions } = options;
     if (changesConfig) {
       const headers = makeHeaders(options.headers || {});

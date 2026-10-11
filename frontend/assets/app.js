@@ -7,6 +7,7 @@ import { browserNavigation } from "./core/navigation.js";
 import { createDeckView } from "./views/deck.js";
 import { createModeShell } from "./shell/controller.js";
 import { chooseMfdLayout } from "./core/mfd-layout.js";
+import { createMfdClient } from "./core/mfd-client.js";
 
 const state = {
   profiles: [], activeProfile: "default", pages: [], activePage: null,
@@ -22,6 +23,8 @@ const { requestJson, requestDownload } = createApiClient({
   onRevision: (revision) => { state.configRevision = revision; },
 });
 const actionClient = createActionClient({ requestJson });
+const mfdClient = createMfdClient({ requestJson });
+let widgetHost = null;
 
 const grid = document.querySelector("#button-grid");
 const nav = document.querySelector("#page-nav");
@@ -65,6 +68,16 @@ const shell = createModeShell({
   notifyError: showToast,
   loadMfd: async (onError) => {
     const { createMfdView } = await import("./views/mfd.js");
+    const { createWidgetHost } = await import("./mfd/host.js");
+    widgetHost = createWidgetHost({
+      root: document.querySelector("#mfd-widget-grid"), empty: document.querySelector("#mfd-empty"),
+      summary: document.querySelector("#mfd-widget-summary"), document, ...mfdClient,
+      execute: (reference, options) => actionClient.execute(reference, options),
+      executionContext: () => ({ testMode: state.forceTestMode || testToggle.checked,
+        editing: state.deckEditMode || deck.editing, preview: state.forceTestMode }),
+      confirm: (message) => window.confirm(message),
+      getWidth: () => document.querySelector("#mfd-widget-grid").clientWidth || 1,
+    });
     return createMfdView({
       root: document.querySelector("#mfd-view"), profileSelect: document.querySelector("#mfd-profile-select"),
       screenSelect: document.querySelector("#mfd-screen-select"), heading: document.querySelector("#mfd-screen-title"),
@@ -76,6 +89,7 @@ const shell = createModeShell({
       workspace: document.querySelector("#mfd-workspace"), retry: document.querySelector("#mfd-retry"), chooseLayout: chooseMfdLayout,
       getViewport: () => ({ width: window.visualViewport?.width || window.innerWidth, height: window.visualViewport?.height || window.innerHeight }),
       subscribeResize: (callback) => { window.addEventListener("resize", callback); window.visualViewport?.addEventListener("resize", callback); },
+      widgetHost,
     });
   },
 });
@@ -147,6 +161,7 @@ testToggle.addEventListener("change", async () => {
     }
   }
   preferences.set("test", testToggle.checked);
+  widgetHost?.updateContext();
   if (!testToggle.checked) writeLog("LIVE MODE SELECTED // EXPLICIT NEW ACTIONS ONLY; NO AUTOMATIC RESUME");
   const activePage = state.pages.find((page) => page.id === state.activePage);
   renderTelemetry(activePage);

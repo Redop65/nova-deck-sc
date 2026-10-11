@@ -47,7 +47,10 @@ class Layout(StrictModel):
 class WidgetReference(StrictModel):
     id: Identifier
     kind: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")]
-    # No executable scripts, action definitions or widget implementations here.
+    # Additive v1 fields. Semantic errors are isolated by WidgetRegistry, not
+    # allowed to invalidate neighbouring widgets. JSON never supplies code.
+    version: Any = 1
+    config: Any = Field(default_factory=dict)
 
 
 class Visual(StrictModel):

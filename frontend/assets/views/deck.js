@@ -10,6 +10,7 @@ export function createDeckView({ root, editor, nav, body }) {
     body.classList.toggle("editing", mounted && editing);
   }
   return {
+    get editing() { return editing; },
     mount() { mounted = true; render(); },
     unmount() { mounted = false; render(); },
     setEditing(enabled) { editing = enabled; render(); },

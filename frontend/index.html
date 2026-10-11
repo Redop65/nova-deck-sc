@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/assets/styles.css?v=1.2.5-compact-layout">
   <!-- PHASE 2 ADDITION START -->
   <link rel="stylesheet" href="/assets/dual-mode.css?v=2-dual-mode">
+  <link rel="stylesheet" href="/assets/mfd-widgets.css?v=4-widget-engine">
   <!-- PHASE 2 ADDITION END -->
 </head>
 <body>
@@ -213,15 +214,17 @@
         </div>
       </header>
       <aside class="mfd-notice" aria-label="Estado de desarrollo MFD">
-        <strong>EN DESARROLLO</strong><span>Entorno visual inicial. Sin widgets ni telemetría de Star Citizen.</span>
+        <strong>EN DESARROLLO</strong><span>Widgets manuales y acciones DECK. Sin telemetría de Star Citizen. TEST MODE se selecciona en DECK.</span>
       </aside>
       <div class="mfd-config-status"><p id="mfd-status" role="status" aria-live="polite"></p><button id="mfd-retry" type="button">RELOAD MFD</button></div>
-      <section id="mfd-workspace" class="mfd-workspace" aria-label="Espacio reservado para futuros widgets">
-        <div class="mfd-empty">
+      <p id="mfd-widget-summary" class="mfd-widget-summary" role="status" aria-live="polite"></p>
+      <section id="mfd-workspace" class="mfd-workspace" aria-label="Espacio de widgets MFD">
+        <div id="mfd-widget-grid" class="mfd-widget-grid" hidden></div>
+        <div id="mfd-empty" class="mfd-empty">
           <div class="mfd-empty-mark" aria-hidden="true">[ + ]</div>
           <h2>WORKSPACE STANDBY</h2>
           <p id="mfd-description">Tu computadora auxiliar comienza aquí.</p>
-          <p>Este espacio está reservado para futuros módulos. Cambiar de pantalla o perfil no ejecuta acciones.</p>
+          <p>Sin widgets configurados. Cambiar de pantalla o perfil no ejecuta acciones.</p>
           <small>NO GAME DATA // NO SIMULATED TELEMETRY</small>
           <small id="mfd-layout-status"></small>
         </div>

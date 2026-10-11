@@ -32,7 +32,7 @@ def inside(path, directory):
 
 
 @contextmanager
-def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765):
+def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=False):
     directory = Path(directory).resolve()
     if not inside(directory, TEMP) or inside(directory, ROOT):
         raise PreviewViolation("Preview requiere un directorio TEMP fuera del repositorio.")
@@ -83,6 +83,8 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765):
         directory.mkdir(parents=True, exist_ok=True)
         for source, destination in (("deck.json", "buttons.json"), ("settings.json", "settings.json"), ("mfd.json", "mfd.json"), ("mfd-data.json", "mfd-data.json")):
             shutil.copyfile(ROOT / "tests/fixtures" / source, directory / destination)
+        if widgets:
+            shutil.copyfile(ROOT / "examples/mfd-widgets.json", directory / "mfd.json")
         with ExitStack() as stack:
             original_pair = socket.socketpair
 
@@ -119,7 +121,7 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765):
             @application.get("/__preview__/contracts/{suite}.js", include_in_schema=False)
             def contracts_script(suite: str):
                 from fastapi import HTTPException
-                names = {"core": "frontend_contracts.js", "dual": "dual_mode_contracts.js", "mfd": "mfd_contracts.js"}
+                names = {"core": "frontend_contracts.js", "dual": "dual_mode_contracts.js", "mfd": "mfd_contracts.js", "widgets": "widget_contracts.js"}
                 if suite not in names:
                     raise HTTPException(404, "Suite desconocida")
                 return FileResponse(ROOT / "tests" / names[suite], media_type="text/javascript", headers={"Cache-Control": "no-store"})
@@ -136,9 +138,10 @@ def main():
     parser = argparse.ArgumentParser(description="Preview seguro con configuración sintética temporal")
     parser.add_argument("--host", choices=["127.0.0.1", "0.0.0.0"], default="127.0.0.1")
     parser.add_argument("--port", type=int, default=18765)
+    parser.add_argument("--widgets", action="store_true", help="Demo de los tres widgets, siempre en TEST y TEMP")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="nova-deck-preview-") as directory:
-        with isolated_preview(Path(directory), host=args.host, port=args.port) as application:
+        with isolated_preview(Path(directory), host=args.host, port=args.port, widgets=args.widgets) as application:
             import uvicorn
             print(f"PREVIEW INERTE: http://127.0.0.1:{args.port} | JSON sintéticos en TEMP | Sin teclas ni OBS reales", flush=True)
             if args.host == "0.0.0.0":

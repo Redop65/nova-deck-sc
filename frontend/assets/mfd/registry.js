@@ -1,0 +1,22 @@
+import { actionGroup } from "./action-group.js";
+import { operationsChecklist } from "./operations-checklist.js";
+import { manualDataDisplay } from "./manual-data-display.js";
+
+// Explicit registrations only: JSON cannot choose an import, factory or HTML.
+export function createWidgetRegistry(types = [actionGroup, operationsChecklist, manualDataDisplay]) {
+  const registered = new Map();
+  for (const type of types) {
+    if (registered.has(type.kind)) throw new Error(`Widget duplicado: ${type.kind}`);
+    registered.set(type.kind, Object.freeze(type));
+  }
+  return {
+    catalogue: () => [...registered.values()].map(({ kind, version, minimum, capabilities, dataSource }) => ({ kind, version, minimum, capabilities, dataSource })),
+    resolve(widget) {
+      const type = registered.get(widget.kind);
+      if (!type || widget.version !== type.version) throw new Error("Tipo o versión de widget no soportados.");
+      if (!widget.valid) throw new Error(widget.error || "Widget inválido.");
+      type.validate(widget.config);
+      return type;
+    },
+  };
+}

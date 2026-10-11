@@ -19,14 +19,15 @@ def test_shell_and_views_have_no_execution_or_configuration_dependencies():
         assert not re.search(r"addEventListener\([\"']storage", source)
 
 
-def test_additive_mfd_markup_has_recovery_selector_and_no_functional_widgets(app_factory):
+def test_additive_mfd_markup_has_recovery_selector_and_no_fictitious_telemetry(app_factory):
     with TestClient(app_factory()) as client:
         response = client.get("/")
         assert response.headers["cache-control"] == "no-cache, must-revalidate"
         html = response.text
         assert 'id="mode-deck"' in html and 'id="mode-mfd"' in html
         assert 'id="mfd-view"' in html and 'id="mfd-workspace"' in html
-        assert "EN DESARROLLO" in html and "Sin widgets ni telemetría" in html
+        assert "EN DESARROLLO" in html and "Sin telemetría" in html
+        assert 'id="mfd-widget-grid"' in html
         assert 'aria-controls="deck-view editor-view"' in html
         stylesheet = client.get("/assets/dual-mode.css?v=2-dual-mode")
         assert stylesheet.status_code == 200

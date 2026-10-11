@@ -1,7 +1,7 @@
-// Read-only view. Catalogue loader injected; no actions, widgets or timers.
+// Navigation view. Catalogue and widget host injected; no execution or timers.
 export function createMfdView({ root, profileSelect, screenSelect, heading, profileName, navigation, getProfiles, getDefaultProfile,
   loadScreens, layoutSelect, layoutStatus, status, description, workspace, retry, chooseLayout,
-  getViewport = () => ({ width: 1, height: 1 }), subscribeResize = () => {}, onError, document }) {
+  getViewport = () => ({ width: 1, height: 1 }), subscribeResize = () => {}, onError, document, widgetHost }) {
   let mounted = false, generation = 0, screens = [], selectedProfile = null;
   function options(select, entries) {
     select.replaceChildren(...entries.map((item) => {
@@ -26,6 +26,7 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
       workspace.dataset.density = selected?.visual?.density || "comfortable";
     }
     if (layoutStatus) layoutStatus.textContent = `${preference === "auto" ? "AUTO // " : "MANUAL // "}${variant} · ${grid ? `${grid.columns} × ${grid.rows}` : "layout sin definir"}`;
+    widgetHost?.renderLayout(variant);
   }
   function selectScreen() {
     const selected = screens.find((item) => item.id === screenSelect.value) || screens[0];
@@ -33,6 +34,9 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
     if (description) description.textContent = selected?.description || "Este perfil todavía no tiene pantallas MFD configuradas.";
     if (selected) { screenSelect.value = selected.id; navigation.setMfd(selectedProfile, selected.id); }
     layout();
+    if (selected) void widgetHost?.mount({ profileId: selectedProfile, screenId: selected.id,
+      layoutVariant: chooseLayout?.(getViewport(), navigation.snapshot().mfdLayout) || "desktop" });
+    else widgetHost?.unmount();
   }
   function renderProfiles() {
     const profiles = getProfiles();
@@ -45,6 +49,7 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
   }
   async function load() {
     const current = ++generation, profile = selectedProfile;
+    widgetHost?.unmount();
     screens = []; screenSelect.disabled = true; options(screenSelect, []);
     heading.textContent = "Cargando MFD"; message("Cargando configuración local…");
     if (description) description.textContent = "";
@@ -59,7 +64,7 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
       screenSelect.value = screens.some((screen) => screen.id === saved) ? saved : (screens[0]?.id || "");
       screenSelect.disabled = !screens.length; selectScreen();
       message(result.status === "missing" ? "mfd.json no existe. DECK sigue disponible; no se creó ni sobrescribió ningún archivo."
-        : screens.length ? "Configuración MFD cargada // Sin widgets ni datos del juego." : "Este perfil no tiene pantallas. No se cargarán pantallas de otra nave.");
+        : screens.length ? "Configuración MFD cargada // Datos manuales y comandos; sin telemetría del juego." : "Este perfil no tiene pantallas. No se cargarán pantallas de otra nave.");
     } catch (error) {
       if (!mounted || current !== generation) return;
       screens = []; heading.textContent = "MFD no disponible";
@@ -84,6 +89,6 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
   subscribeResize(layout); // One listener per view factory, no polling.
   return {
     mount() { renderProfiles(); mounted = true; root.hidden = false; return load(); },
-    unmount() { mounted = false; ++generation; root.hidden = true; },
+    unmount() { mounted = false; ++generation; widgetHost?.unmount(); root.hidden = true; },
   };
 }

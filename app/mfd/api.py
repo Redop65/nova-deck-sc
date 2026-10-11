@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from app.backup import BackupError
 from app.mfd.models import DocumentError
 from app.mfd.service import MfdService
+from app.mfd.runtime import WidgetRuntime
 
 LIMIT = 2 * 1024 * 1024
 LOGGER = logging.getLogger("nova_deck")
@@ -40,6 +41,8 @@ async def local_document(request: Request):
 def install_mfd_api(app):
     service = MfdService(app.state.config, app.state.backup)
     app.state.mfd = service
+    runtime = WidgetRuntime(service)
+    app.state.widgets = runtime
     router = APIRouter(prefix="/api/mfd", tags=["MFD configuration"])
 
     @app.exception_handler(DocumentError)
@@ -125,5 +128,39 @@ def install_mfd_api(app):
         response.headers["ETag"] = result["revision"]
         response.headers["Cache-Control"] = "no-store"
         return result
+
+    @router.get("/widget-types")
+    def widget_types():
+        return {"ok": True, "types": runtime.registry.catalogue()}
+
+    def widget_response(response, result):
+        response.headers["ETag"] = result["revision"]
+        response.headers["Cache-Control"] = "no-store"
+        return result
+
+    @router.get("/profiles/{profile_id}/screens/{screen_id}/runtime")
+    def widget_screen(profile_id: str, screen_id: str, response: Response):
+        try:
+            return widget_response(response, runtime.snapshot(profile_id, screen_id))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @router.get("/profiles/{profile_id}/screens/{screen_id}/widgets/{widget_id}/data")
+    def widget_data(profile_id: str, screen_id: str, widget_id: str, response: Response):
+        try:
+            return widget_response(response, runtime.read_data(profile_id, screen_id, widget_id))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @router.put("/profiles/{profile_id}/screens/{screen_id}/widgets/{widget_id}/data")
+    async def write_widget_data(profile_id: str, screen_id: str, widget_id: str, request: Request, response: Response):
+        payload = await local_document(request)
+        try:
+            result = await asyncio.to_thread(runtime.write_data, profile_id, screen_id, widget_id, payload, request.headers.get("If-Match"))
+            return widget_response(response, result)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except BackupError as exc:
+            raise HTTPException(503, str(exc)) from exc
 
     app.include_router(router)

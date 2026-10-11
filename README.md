@@ -15,27 +15,27 @@ Panel táctil local, estilo Stream Deck, para ejecutar atajos de teclado de Star
 - Mensajes visibles de éxito y error.
 - Integración opcional con OBS Studio mediante OBS WebSocket 5.
 
-## DECK / MFD (Fase 3)
+## DECK / MFD (Fase 4)
 
 El selector **DECK | MFD**, debajo de la cabecera, cambia de entorno sin recargar la aplicación ni reiniciar el servidor. También permanece visible en modo cabina.
 
 - **DECK** conserva botones, páginas, perfiles, macros, editor, OBS, backups, temas y AFK. Al volver se recupera la página visitada y el formulario abierto, si lo había.
-- **MFD** carga las pantallas de `config/mfd.json` por el mismo ID de perfil que DECK. El ejemplo incluye `Default / Overview`; los perfiles sin pantallas muestran un estado vacío, sin cargar las de otra nave. Son contenedores iniciales, no instrumentos ni widgets. No reciben ni inventan telemetría del juego.
+- **MFD** carga las pantallas de `config/mfd.json` por el mismo ID de perfil que DECK. Ahora admite Action Group, Operations Checklist y Manual Data Display. La configuración inicial/personal se conserva sin activar widgets automáticamente; los perfiles sin pantallas muestran vacío, sin cargar las de otra nave. No recibe ni inventa telemetría del juego.
 - Cambiar de modo, pantalla o perfil MFD **no ejecuta comandos ni inicia/detiene AFK**. Un AFK ya activo sigue bajo las políticas de seguridad existentes. Para detenerlo, vuelve a DECK y utiliza su control; navegar no es una parada de emergencia.
 - El perfil MFD es independiente del perfil DECK. Todos los dispositivos comparten el mismo backend y motor de ejecución, no sus selecciones de navegación.
 - La clave local `nova-deck-navigation-v1` recuerda modo, perfil/página DECK, perfil/pantalla MFD y preferencia de layout. `sessionStorage` conserva la selección de cada pestaña al recargar; una nueva pestaña hereda una vez la última selección de `localStorage`. No hay sincronización entre pestañas/dispositivos. Si el navegador bloquea el almacenamiento, la navegación nueva sigue en memoria, sin garantía de restauración.
 - Las preferencias anteriores de perfil, prueba, cabina y tema siguen siendo compatibles. Los borradores no se guardan al recargar/cerrar el navegador; cambia de modo sin recargar para conservarlos.
 - Si falla el módulo visual MFD, se vuelve a DECK. Si falla su archivo de configuración o una consulta, el mensaje queda dentro de MFD: puedes usar **RELOAD MFD** o volver a DECK. No se sobrescribe automáticamente un archivo dañado.
 
-No hay migración de `buttons.json`, widgets operacionales ni editor MFD en esta fase. Sí hay persistencia versionada de pantallas, layouts y datos operacionales, sin cálculos ni telemetría. Tampoco se agregó estado de conexión en vivo; el indicador y la consulta AFK existentes no son telemetría de Star Citizen.
+No hay migración de `buttons.json` ni editor MFD. Hay persistencia versionada de pantallas, layouts y datos manuales, sin cálculos ni telemetría. Tampoco se agregó estado de conexión en vivo; el indicador y la consulta AFK existentes no son telemetría de Star Citizen.
 
 ### Configuración MFD y layouts
 
-`config/mfd.json` tiene `schemaVersion: 1`, `revision` y `profiles`. Cada perfil usa exactamente el `id` de `/api/profiles`, no el nombre visible de la nave; contiene `screens` con ID único dentro de ese perfil, nombre, descripción, referencias `widgets`, `layouts` y `visual`. Las referencias reservan espacio: **no ejecutan ni muestran widgets todavía**.
+`config/mfd.json` tiene `schemaVersion: 1`, `revision` y `profiles`. Cada perfil usa exactamente el `id` de `/api/profiles`, no el nombre visible de la nave; contiene `screens` con ID único dentro de ese perfil, nombre, descripción, `widgets`, `layouts` y `visual`. Cada widget declara `id`, `kind`, `version: 1` y `config`. Los antiguos `{id, kind}` siguen siendo compatibles: tipos desconocidos/config inválida muestran error aislado. JSON nunca define código ejecutable.
 
-Cada pantalla puede tener variantes independientes: `phone-portrait`, `phone-landscape`, `tablet-portrait`, `tablet-landscape` y `desktop`. El selector **DEVICE LAYOUT** permite Auto o una preferencia local. Auto considera el tamaño disponible, no el modelo del equipo. Si la variante elegida no está definida, se muestra «layout sin definir»; no se copia ni sobrescribe otra variante. Elegir un layout no guarda configuración del servidor.
+Cada pantalla puede tener variantes independientes: `phone-portrait`, `phone-landscape`, `tablet-portrait`, `tablet-landscape` y `desktop`. El selector **DEVICE LAYOUT** permite Auto o una preferencia local. Auto considera el tamaño disponible, no el modelo del equipo. Si falta la variante, hay superposición, mínimos insuficientes o poco ancho, el renderer indica **STACK SEGURO** y apila todos los widgets sin modificar JSON. Elegir un layout no guarda configuración del servidor.
 
-`config/mfd-data.json` reserva registros con valor, procedencia (`manual`, `calculated`, `observed`, `simulated`, `unavailable`), unidades y fecha ISO 8601 con zona horaria. Un dato no disponible debe tener valor `null`. No se crea información ficticia del juego. El archivo local está excluido de Git; el ejemplo vacío está en `config/mfd-data.example.json`. Si falta, se lee vacío sin crearlo; el primer guardado válido lo crea.
+`config/mfd-data.json` contiene registros con valor, procedencia (`manual`, `calculated`, `observed`, `simulated`, `unavailable`), unidades y fecha ISO 8601 con zona horaria. Un dato no disponible debe tener valor `null`. Los widgets solo escriben datos **manuales**, no información ficticia del juego. El archivo local está excluido de Git; el ejemplo vacío está en `config/mfd-data.example.json`. Si falta, se lee vacío sin crearlo; el primer guardado válido lo crea.
 
 Por ahora se administran estos documentos mediante JSON/API, **sin editor MFD**. Para guardar por API, lee primero `/api/mfd/revision`, conserva el `ETag` y envíalo en `If-Match`. En un documento completo también conserva su revisión numérica actual: el servidor la incrementa. Ante `412`, no reintentes automáticamente: compara tu borrador con el archivo nuevo. Las revisiones opacas incluyen los cuatro documentos; editar MFD puede invalidar un borrador DECK, sin cambiar las acciones.
 
@@ -46,6 +46,26 @@ Los documentos MFD admiten hasta 2 MB cada uno; el backup completo v2 hasta 8 MB
 Si MFD está dañado, DECK y su editor siguen disponibles; los backups locales guardan sus bytes originales en una sección privada de recuperación. La exportación descargable se rechaza claramente hasta corregirlo, para no presentar un backup parcial como válido. No subas `config/backups/`, settings o datos personales a GitHub: las copias locales pueden incluir credenciales OBS y base64 **no es cifrado**.
 
 Consulta [arquitectura, formato y API MFD](docs/phase-3-architecture.md), [resultados y riesgos](docs/phase-3-results.md) y [checklist seguro](docs/phase-3-testing.md). Solo LAN confiable: no abrir puertos públicos, DMZ ni túneles hacia Internet.
+
+### Widgets y demo MFD — Fase 4
+
+- **Action Group:** referencias `profile_id` + `button_id` del mismo perfil de pantalla; usa los hotkeys/macros/OBS existentes a través de ActionService, sin duplicarlos. Un ID inexistente o deshabilitado muestra un control inerte, sin sustituciones. El feedback confirma envío/simulación, no el estado de la nave.
+- **Operations Checklist:** pasos ordenados con IDs estables, marcar/desmarcar manualmente y **GUARDAR**. **REINICIAR** requiere confirmación. No ejecuta teclas al marcar ni guardar.
+- **Manual Data Display:** etiqueta, unidad, mínimo/máximo opcionales y precisión 0–6 decimales. Acepta coma decimal; rechaza fórmulas, valores no finitos y redondeo silencioso. Muestra procedencia/fecha; dato ausente no se presenta como cero.
+
+El progreso/valor se separa por **perfil + pantalla + widget**. Cada borrador conserva su revisión: `412` no sobrescribe ni reintenta. La revisión sigue siendo global; guardar un widget puede invalidar otro borrador. Usa **RECARGAR DATOS** explícitamente para revisar cambios compartidos y volver a editar. Si cambió la definición, usa **RELOAD MFD**. Guarda antes de cambiar pantalla: los borradores de widgets no guardados se descartan al desmontar.
+
+TEST MODE se selecciona en DECK. Action Group simula si TEST está activo, el servidor fuerza prueba, está en preview o hay un editor DECK abierto aunque quede oculto al cambiar de modo. Navegar nunca cancela/reinicia AFK. Para parar acciones del PC, usa los controles existentes de DECK.
+
+Demo de los tres widgets, tres perfiles y dos pantallas, sin tocar configuración personal:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m tools.preview --widgets --port 18765
+```
+
+Abre `http://127.0.0.1:18765`, selecciona MFD. Siempre TEST y archivos TEMP; sin teclas ni OBS reales. No se incluye una opción live en preview. `examples/mfd-widgets.json` contiene definiciones/layouts editables; la demo usa referencias válidas de los fixtures. Para uso normal futuro, respalda y revisa tus IDs antes de incorporar definiciones por API al documento existente: **no copies la demo sobre configuraciones personales**.
+
+Consulta [contratos, ejemplos, arquitectura y endpoints de Fase 4](docs/phase-4-architecture.md), [informe y propuesta de Fase 5](docs/phase-4-results.md) y [checklist de pruebas físicas](docs/phase-4-testing.md). Fase 5/editor MFD no implementado.
 
 ### Validación segura de desarrollo
 
@@ -58,7 +78,7 @@ Para probar cambios sin utilizar tus configuraciones ni enviar teclas/OBS reales
 
 El primer comando termina antes de iniciar el segundo. Abre `http://127.0.0.1:18765` para el preview y `http://127.0.0.1:18765/__preview__/contracts` para los contratos JavaScript automatizados. Este servidor separado utiliza JSON sintéticos en TEMP, bloqueo obligatorio de prueba y barreras de teclado, OBS y red saliente. Las rutas de contratos no existen en el servidor normal. Detén el preview con Ctrl+C; no es un reemplazo de `start.bat`.
 
-El [checklist de Fase 3](docs/phase-3-testing.md) explica la prueba segura desde celular y distingue lo automatizado de lo pendiente en equipos físicos. Los documentos de Fase 2 se conservan como antecedentes históricos.
+El [checklist de Fase 4](docs/phase-4-testing.md) explica la demo segura desde celular y distingue lo automatizado de lo pendiente en navegador/equipos físicos. El runner actual tiene 106 contratos JS; los documentos de fases anteriores conservan resultados históricos.
 
 ## Requisitos de Windows
 
@@ -479,11 +499,14 @@ StarCitizen/
 │   ├── obs.py           # Cliente opcional de OBS WebSocket
 │   ├── keyboard.py      # Parser e inyección de teclas
 │   ├── afk.py / cancellation.py / persistence.py
-│   └── services/        # ActionService y validación compartidos
+│   ├── services/        # ActionService y validación compartidos
+│   └── mfd/             # Persistencia, registro y datos operacionales de widgets
 ├── config/
 │   ├── buttons.json          # Perfiles y acciones editables
 │   ├── settings.example.json # Plantilla segura versionada
 │   ├── settings.json         # Credenciales locales, ignoradas por Git
+│   ├── mfd.json              # Pantallas/layouts/definiciones, schemaVersion 1
+│   ├── mfd-data.json         # Datos operacionales locales, ignorados por Git
 │   └── backups/              # Copias automáticas previas a importación
 ├── frontend/
 │   ├── index.html
@@ -491,8 +514,10 @@ StarCitizen/
 │       ├── app.js
 │       ├── core/        # API, acciones, preferencias y navegación local
 │       ├── shell/       # Selector y ciclo de vida visual
-│       ├── views/       # Adaptador DECK y placeholder MFD
-│       └── styles.css / themes.css / dual-mode.css
+│       ├── views/       # Adaptador DECK y navegación MFD
+│       ├── mfd/         # WidgetRegistry, WidgetHost, LayoutRenderer y factories
+│       └── styles.css / themes.css / dual-mode.css / mfd-widgets.css
+├── examples/mfd-widgets.json # Demo declarativa; no modifica config personal
 ├── tests/
 ├── tools/preview.py     # Preview inerte con JSON sintéticos en TEMP
 ├── docs/               # Informes y checklists por fase
@@ -584,7 +609,7 @@ Abre el panel desde su URL HTTP local, no haciendo doble clic en `index.html`: l
 
 Las cuatro claves de preferencias existentes no cambian. Perfil/página siguen siendo estado del cliente; no existe selección global en servidor ni sincronización automática entre dispositivos. En Fase 1B, pestañas del mismo navegador/origen compartían localStorage al recargar; Fase 2 añade navegación propia por pestaña usando sessionStorage. AFK, acciones sobre el PC y configuración editada siguen siendo compartidos.
 
-El resultado histórico de Fase 1B fue **199 pruebas Python y 20 contratos JavaScript aprobados** y el de Fase 2 **216 pruebas Python y 42 contratos JavaScript aprobados**. Consulta el [informe de Fase 3](docs/phase-3-results.md) para el resultado actual. Ninguna suite equivale a pruebas en un celular real.
+El resultado histórico de Fase 1B fue **199 pruebas Python y 20 contratos JavaScript aprobados** y el de Fase 2 **216 pruebas Python y 42 contratos JavaScript aprobados**. Consulta el [informe de Fase 4](docs/phase-4-results.md) para el resultado actual. Ninguna suite equivale a pruebas en un celular real.
 
 ## Logs y modo debug
 

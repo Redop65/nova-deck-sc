@@ -148,7 +148,7 @@ def create_app(
         LOGGER.debug("%s %s -> %s", request.method, request.url.path, response.status_code)
         if request.url.path in {
             "/assets/app.js", "/assets/styles.css", "/assets/themes.css",
-            "/", "/manifest.webmanifest", "/assets/dual-mode.css"
+            "/", "/manifest.webmanifest", "/assets/dual-mode.css", "/assets/mfd-widgets.css"
         } or (request.url.path.startswith("/assets/") and request.url.path.endswith(".js")):
             response.headers["Cache-Control"] = "no-cache, must-revalidate"
         return response

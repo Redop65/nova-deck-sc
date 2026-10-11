@@ -1,0 +1,915 @@
+{
+  "schemaVersion": 1,
+  "revision": 0,
+  "profiles": [
+    {
+      "id": "default",
+      "screens": [
+        {
+          "id": "overview",
+          "name": "Auxiliary Operations",
+          "description": "Demostración manual: no contiene telemetría ni ejecuta comandos al abrir.",
+          "widgets": [
+            {
+              "id": "actions",
+              "kind": "action-group",
+              "version": 1,
+              "config": {
+                "title": "DECK ACTIONS",
+                "description": "Referencias al catálogo DECK de este perfil.",
+                "actions": [
+                  {
+                    "profile_id": "default",
+                    "button_id": "landing-gear"
+                  },
+                  {
+                    "profile_id": "default",
+                    "button_id": "quantum-drive"
+                  },
+                  {
+                    "profile_id": "default",
+                    "button_id": "mobiglas-to-map"
+                  },
+                  {
+                    "profile_id": "default",
+                    "button_id": "obs-record"
+                  },
+                  {
+                    "profile_id": "default",
+                    "button_id": "missile-mode"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "checklist",
+              "kind": "operations-checklist",
+              "version": 1,
+              "config": {
+                "title": "Preflight Checklist",
+                "description": "Cada paso es una confirmación del usuario, no un estado leído de la nave.",
+                "steps": [
+                  {
+                    "id": "controls",
+                    "label": "Revisar controles asignados"
+                  },
+                  {
+                    "id": "route",
+                    "label": "Revisar ruta manualmente"
+                  },
+                  {
+                    "id": "cargo",
+                    "label": "Confirmar carga manualmente"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "scu",
+              "kind": "manual-data-display",
+              "version": 1,
+              "config": {
+                "label": "Carga recuperada",
+                "unit": "SCU",
+                "minimum": 0,
+                "maximum": 10000,
+                "precision": 2
+              }
+            }
+          ],
+          "layouts": {
+            "phone-portrait": {
+              "columns": 4,
+              "rows": 18,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 4
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 0,
+                  "y": 4,
+                  "width": 4,
+                  "height": 8
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 12,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "phone-landscape": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 6,
+                  "height": 4
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 6,
+                  "y": 0,
+                  "width": 6,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 4,
+                  "width": 6,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-portrait": {
+              "columns": 8,
+              "rows": 12,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 7
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 7,
+                  "width": 8,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-landscape": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 8,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "desktop": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 8,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            }
+          },
+          "visual": {
+            "accent": "theme",
+            "grid": true,
+            "density": "comfortable"
+          }
+        },
+        {
+          "id": "operations",
+          "name": "Operations Log",
+          "description": "Datos separados de Overview, incluso con el mismo ID de widget.",
+          "widgets": [
+            {
+              "id": "scu",
+              "kind": "manual-data-display",
+              "version": 1,
+              "config": {
+                "label": "Contenedores transportados",
+                "unit": "contenedores",
+                "minimum": 0,
+                "maximum": 1000,
+                "precision": 0
+              }
+            }
+          ],
+          "layouts": {
+            "phone-portrait": {
+              "columns": 4,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "phone-landscape": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-portrait": {
+              "columns": 8,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 8,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-landscape": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            },
+            "desktop": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            }
+          },
+          "visual": {
+            "accent": "amber",
+            "grid": false,
+            "density": "compact"
+          }
+        }
+      ]
+    },
+    {
+      "id": "prospector",
+      "screens": [
+        {
+          "id": "overview",
+          "name": "Auxiliary Operations",
+          "description": "Demostración manual: no contiene telemetría ni ejecuta comandos al abrir.",
+          "widgets": [
+            {
+              "id": "actions",
+              "kind": "action-group",
+              "version": 1,
+              "config": {
+                "title": "DECK ACTIONS",
+                "description": "Referencias al catálogo DECK de este perfil.",
+                "actions": [
+                  {
+                    "profile_id": "prospector",
+                    "button_id": "landing-gear"
+                  },
+                  {
+                    "profile_id": "prospector",
+                    "button_id": "mining-mode"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "checklist",
+              "kind": "operations-checklist",
+              "version": 1,
+              "config": {
+                "title": "Preflight Checklist",
+                "description": "Cada paso es una confirmación del usuario, no un estado leído de la nave.",
+                "steps": [
+                  {
+                    "id": "controls",
+                    "label": "Revisar controles asignados"
+                  },
+                  {
+                    "id": "route",
+                    "label": "Revisar ruta manualmente"
+                  },
+                  {
+                    "id": "cargo",
+                    "label": "Confirmar carga manualmente"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "scu",
+              "kind": "manual-data-display",
+              "version": 1,
+              "config": {
+                "label": "Carga recuperada",
+                "unit": "SCU",
+                "minimum": 0,
+                "maximum": 10000,
+                "precision": 2
+              }
+            }
+          ],
+          "layouts": {
+            "phone-portrait": {
+              "columns": 4,
+              "rows": 18,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 4
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 0,
+                  "y": 4,
+                  "width": 4,
+                  "height": 8
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 12,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "phone-landscape": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 6,
+                  "height": 4
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 6,
+                  "y": 0,
+                  "width": 6,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 4,
+                  "width": 6,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-portrait": {
+              "columns": 8,
+              "rows": 12,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 7
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 7,
+                  "width": 8,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-landscape": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 8,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "desktop": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 8,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            }
+          },
+          "visual": {
+            "accent": "theme",
+            "grid": true,
+            "density": "comfortable"
+          }
+        },
+        {
+          "id": "operations",
+          "name": "Operations Log",
+          "description": "Datos separados de Overview, incluso con el mismo ID de widget.",
+          "widgets": [
+            {
+              "id": "scu",
+              "kind": "manual-data-display",
+              "version": 1,
+              "config": {
+                "label": "Contenedores transportados",
+                "unit": "contenedores",
+                "minimum": 0,
+                "maximum": 1000,
+                "precision": 0
+              }
+            }
+          ],
+          "layouts": {
+            "phone-portrait": {
+              "columns": 4,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "phone-landscape": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-portrait": {
+              "columns": 8,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 8,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-landscape": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            },
+            "desktop": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            }
+          },
+          "visual": {
+            "accent": "amber",
+            "grid": false,
+            "density": "compact"
+          }
+        }
+      ]
+    },
+    {
+      "id": "vulture",
+      "screens": [
+        {
+          "id": "overview",
+          "name": "Auxiliary Operations",
+          "description": "Demostración manual: no contiene telemetría ni ejecuta comandos al abrir.",
+          "widgets": [
+            {
+              "id": "actions",
+              "kind": "action-group",
+              "version": 1,
+              "config": {
+                "title": "DECK ACTIONS",
+                "description": "Referencias al catálogo DECK de este perfil.",
+                "actions": [
+                  {
+                    "profile_id": "vulture",
+                    "button_id": "landing-gear"
+                  },
+                  {
+                    "profile_id": "vulture",
+                    "button_id": "salvage-mode"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "checklist",
+              "kind": "operations-checklist",
+              "version": 1,
+              "config": {
+                "title": "Preflight Checklist",
+                "description": "Cada paso es una confirmación del usuario, no un estado leído de la nave.",
+                "steps": [
+                  {
+                    "id": "controls",
+                    "label": "Revisar controles asignados"
+                  },
+                  {
+                    "id": "route",
+                    "label": "Revisar ruta manualmente"
+                  },
+                  {
+                    "id": "cargo",
+                    "label": "Confirmar carga manualmente"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "scu",
+              "kind": "manual-data-display",
+              "version": 1,
+              "config": {
+                "label": "Carga recuperada",
+                "unit": "SCU",
+                "minimum": 0,
+                "maximum": 10000,
+                "precision": 2
+              }
+            }
+          ],
+          "layouts": {
+            "phone-portrait": {
+              "columns": 4,
+              "rows": 18,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 4
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 0,
+                  "y": 4,
+                  "width": 4,
+                  "height": 8
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 12,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "phone-landscape": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 6,
+                  "height": 4
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 6,
+                  "y": 0,
+                  "width": 6,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 4,
+                  "width": 6,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-portrait": {
+              "columns": 8,
+              "rows": 12,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 7
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 7,
+                  "width": 8,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-landscape": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 8,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "desktop": {
+              "columns": 12,
+              "rows": 10,
+              "items": [
+                {
+                  "widgetId": "actions",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 6
+                },
+                {
+                  "widgetId": "checklist",
+                  "x": 4,
+                  "y": 0,
+                  "width": 4,
+                  "height": 9
+                },
+                {
+                  "widgetId": "scu",
+                  "x": 8,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            }
+          },
+          "visual": {
+            "accent": "theme",
+            "grid": true,
+            "density": "comfortable"
+          }
+        },
+        {
+          "id": "operations",
+          "name": "Operations Log",
+          "description": "Datos separados de Overview, incluso con el mismo ID de widget.",
+          "widgets": [
+            {
+              "id": "scu",
+              "kind": "manual-data-display",
+              "version": 1,
+              "config": {
+                "label": "Contenedores transportados",
+                "unit": "contenedores",
+                "minimum": 0,
+                "maximum": 1000,
+                "precision": 0
+              }
+            }
+          ],
+          "layouts": {
+            "phone-portrait": {
+              "columns": 4,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 4,
+                  "height": 5
+                }
+              ]
+            },
+            "phone-landscape": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-portrait": {
+              "columns": 8,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 8,
+                  "height": 5
+                }
+              ]
+            },
+            "tablet-landscape": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            },
+            "desktop": {
+              "columns": 12,
+              "rows": 6,
+              "items": [
+                {
+                  "widgetId": "scu",
+                  "x": 0,
+                  "y": 0,
+                  "width": 12,
+                  "height": 5
+                }
+              ]
+            }
+          },
+          "visual": {
+            "accent": "amber",
+            "grid": false,
+            "density": "compact"
+          }
+        }
+      ]
+    }
+  ]
+}
