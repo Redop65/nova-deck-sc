@@ -106,7 +106,15 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
       if (designer?.editing) { designer.resume(); return; }
       return load();
     },
-    resumeRuntime() { if (!mounted) return; if (runtimeRoot) runtimeRoot.hidden = false; if (designOpen) designOpen.disabled = false; return load(); },
+    resumeRuntime() {
+      if (!mounted) return;
+      // A confirmed template can add a profile. Refresh choices without adopting
+      // the designer's profile or changing another device's navigation.
+      renderProfiles();
+      if (runtimeRoot) runtimeRoot.hidden = false;
+      if (designOpen) designOpen.disabled = false;
+      return load();
+    },
     unmount() { mounted = false; ++generation; widgetHost?.unmount(); designer?.suspend(); root.hidden = true; },
   };
 }

@@ -30,11 +30,14 @@
   import * as draftModule from "/assets/mfd/designer-draft.js";
   import * as designer from "/assets/mfd/designer.js";
   import * as previewModule from "/assets/mfd/local-preview.js";
+  import * as templateClient from "/assets/core/template-client.js";
+  import * as templatePicker from "/assets/mfd/template-picker.js";
   import { runFrontendContracts } from "/__preview__/contracts/core.js";
   import { runDualModeContracts } from "/__preview__/contracts/dual.js";
   import { runMfdContracts } from "/__preview__/contracts/mfd.js";
   import { runWidgetContracts } from "/__preview__/contracts/widgets.js";
   import { runDesignerContracts } from "/__preview__/contracts/designer.js";
+  import { runShipContracts } from "/__preview__/contracts/ship.js";
   const output = document.querySelector("#results");
   try {
     const core = await runFrontendContracts({ api, actions, preferences, feedback, utils });
@@ -42,7 +45,8 @@
     const persistence = await runMfdContracts({ navigation, mfd, layout });
     const widgets = await runWidgetContracts({ registry, host, renderer, session, manual, ui, client, api, actions, mfd, deck, navigation, layout });
     const design = await runDesignerContracts({ draftModule, designer, previewModule, designerClient, registry, mfd, navigation });
-    output.textContent = `${core.passed + dual.passed + persistence.passed + widgets.passed + design.passed} PASSED / 0 FAILED\n\n` + [...core.cases, ...dual.cases, ...persistence.cases, ...widgets.cases, ...design.cases].map((name) => "PASS — " + name).join("\n");
+    const ship = await runShipContracts({ templateClient, templatePicker, designer, draftModule, registry, manual, previewModule, mfd, navigation });
+    output.textContent = `${core.passed + dual.passed + persistence.passed + widgets.passed + design.passed + ship.passed} PASSED / 0 FAILED\n\n` + [...core.cases, ...dual.cases, ...persistence.cases, ...widgets.cases, ...design.cases, ...ship.cases].map((name) => "PASS — " + name).join("\n");
     output.dataset.result = "passed";
   } catch (error) {
     output.textContent = "FAILED — " + error.message;

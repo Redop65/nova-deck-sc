@@ -1,5 +1,10 @@
 /* Additive and strictly MFD-scoped: DECK and theme palettes remain unchanged. */
 .mfd-designer[hidden], #mfd-runtime-view[hidden] { display: none; }
+.mfd-template-picker[hidden] { display: none; }
+.mfd-template-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; margin: 16px 0; }
+.mfd-template-actions label { display: flex; align-items: center; gap: 10px; padding: 10px; min-height: 44px; border: 1px solid var(--line); overflow-wrap: anywhere; }
+.mfd-template-actions input { flex: 0 0 20px; width: 20px; height: 20px; accent-color: var(--cyan); }
+.mfd-widget .mfd-manual-form textarea { width: 100%; min-height: 96px; resize: vertical; max-height: 40dvh; box-sizing: border-box; padding: 10px; background: var(--bg); color: var(--text); border: 1px solid var(--line); font: 16px/1.5 var(--font-ui); user-select: text; -webkit-user-select: text; }
 .mfd-design-entry { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 .mfd-designer { color: var(--text); font: 13px/1.5 var(--font-ui); min-width: 0; }
 .mfd-design-header { border-bottom: 1px solid var(--line); padding-bottom: 16px; }

@@ -12,6 +12,7 @@ from app.mfd.models import DocumentError
 from app.mfd.service import MfdService
 from app.mfd.runtime import WidgetRuntime
 from app.mfd.designer import DesignerService, ConfirmationRequired
+from app.mfd.templates.service import TemplateService, TemplateConfirmationRequired
 
 LIMIT = 2 * 1024 * 1024
 LOGGER = logging.getLogger("nova_deck")
@@ -46,6 +47,8 @@ def install_mfd_api(app):
     app.state.widgets = runtime
     designer = DesignerService(service, runtime)
     app.state.designer = designer
+    templates = TemplateService(designer)
+    app.state.templates = templates
     router = APIRouter(prefix="/api/mfd", tags=["MFD configuration"])
 
     @app.exception_handler(DocumentError)
@@ -186,6 +189,27 @@ def install_mfd_api(app):
             result = await asyncio.to_thread(designer.save, profile_id, payload, request.headers.get("If-Match"))
             return widget_response(response, result)
         except ConfirmationRequired as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except BackupError as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    @router.get("/templates")
+    def template_catalogue(response: Response):
+        return widget_response(response, templates.catalogue())
+
+    @router.post("/templates/reclaimer/preview")
+    async def template_preview(request: Request, response: Response):
+        payload = await local_document(request)
+        result = await asyncio.to_thread(templates.preview, payload, request.headers.get("If-Match"))
+        return widget_response(response, result)
+
+    @router.put("/templates/reclaimer")
+    async def template_install(request: Request, response: Response):
+        payload = await local_document(request)
+        try:
+            result = await asyncio.to_thread(templates.install, payload, request.headers.get("If-Match"))
+            return widget_response(response, result)
+        except TemplateConfirmationRequired as exc:
             raise HTTPException(409, str(exc)) from exc
         except BackupError as exc:
             raise HTTPException(503, str(exc)) from exc

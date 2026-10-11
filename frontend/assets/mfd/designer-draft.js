@@ -57,13 +57,14 @@ export function createDesignerDraft(snapshot, { makeId = identifier } = {}) {
       if (ids.has(s.id)) result.push("IDs de pantalla duplicados"); ids.add(s.id);
       for (const w of s.widgets) {
         const c = w.config, type = types.get(w.kind);
-        if (!type || w.version !== type.version) { result.push(`${w.id}: tipo o versión no soportado`); continue; }
+        if (!type || !(type.supportedVersions || [type.version]).includes(w.version)) { result.push(`${w.id}: tipo o versión no soportado`); continue; }
         if (!c || typeof c !== "object" || Array.isArray(c)) { result.push(`${w.id}: configuración inválida; elimina y recrea este widget`); continue; }
         const title = c.title || c.label;
         if (typeof title !== "string" || !title.trim()) result.push(`${w.id}: nombre vacío o inválido`);
         if (w.kind === "action-group" && (!Array.isArray(c.actions) || !c.actions.length)) result.push(`${w.id}: selecciona al menos una acción DECK`);
         if (w.kind === "operations-checklist" && (!Array.isArray(c.steps) || !c.steps.length || c.steps.some((step) => typeof step?.label !== "string" || !step.label.trim()) || new Set(c.steps.map((step) => step?.id)).size !== c.steps.length)) result.push(`${w.id}: pasos vacíos o duplicados`);
         if (w.kind === "manual-data-display" && (!Number.isInteger(c.precision) || c.precision < 0 || c.precision > 6 || [c.minimum, c.maximum].some((v) => v != null && !Number.isFinite(v)) || (c.minimum != null && c.maximum != null && c.minimum > c.maximum))) result.push(`${w.id}: límites o precisión inválidos`);
+        if (w.kind === "manual-data-display" && w.version === 2 && (!["number", "text"].includes(c.valueType) || !Number.isInteger(c.maxLength) || c.maxLength < 1 || c.maxLength > 2000 || (c.valueType === "text" && (c.unit || c.minimum != null || c.maximum != null)))) result.push(`${w.id}: formato manual v2 inválido`);
       }
       for (const variant of designerVariants) {
         const grid = s.layouts[variant];
@@ -123,6 +124,14 @@ export function createDesignerDraft(snapshot, { makeId = identifier } = {}) {
       if (typeof name === "string") w.config[kind === "manual-data-display" ? "label" : "title"] = name;
       if (typeof description === "string") w.config.description = description;
       // Do not touch any variant implicitly. Repair undersized placements explicitly.
+    },
+    manualFormat(sid, wid, valueType) {
+      const w = widget(sid, wid);
+      if (w.kind !== "manual-data-display" || !["number", "text"].includes(valueType)) throw new Error("Formato manual no válido.");
+      if (valueType === "number" && w.version === 1) return;
+      if (!(types.get(w.kind)?.supportedVersions || []).includes(2)) throw new Error("Versión 2 no disponible en este servidor.");
+      w.version = 2; w.config.valueType = valueType; w.config.maxLength ||= 1000;
+      if (valueType === "text") { w.config.unit = ""; w.config.minimum = null; w.config.maximum = null; }
     },
     addStep(sid, wid) { const steps = widget(sid, wid).config.steps; if (steps.length >= 100) throw new Error("Máximo 100 pasos."); const step = { id: makeId("step"), label: "Nuevo paso" }; steps.push(step); return step.id; },
     reorderStep(sid, wid, id, delta) { moveIn(widget(sid, wid).config.steps, id, delta); },

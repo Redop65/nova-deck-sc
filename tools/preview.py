@@ -121,7 +121,7 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=F
             @application.get("/__preview__/contracts/{suite}.js", include_in_schema=False)
             def contracts_script(suite: str):
                 from fastapi import HTTPException
-                names = {"core": "frontend_contracts.js", "dual": "dual_mode_contracts.js", "mfd": "mfd_contracts.js", "widgets": "widget_contracts.js", "designer": "designer_contracts.js"}
+                names = {"core": "frontend_contracts.js", "dual": "dual_mode_contracts.js", "mfd": "mfd_contracts.js", "widgets": "widget_contracts.js", "designer": "designer_contracts.js", "ship": "ship_contracts.js"}
                 if suite not in names:
                     raise HTTPException(404, "Suite desconocida")
                 return FileResponse(ROOT / "tests" / names[suite], media_type="text/javascript", headers={"Cache-Control": "no-store"})

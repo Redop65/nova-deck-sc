@@ -7,9 +7,10 @@ const variantLabels = Object.freeze({ "phone-portrait": "Phone Portrait", "phone
 const previewWidths = Object.freeze({ "phone-portrait": 390, "phone-landscape": 844, "tablet-portrait": 768, "tablet-landscape": 1024, desktop: 1280 });
 const designColumnWidth = 72; // Three columns + gaps keep the 240px widget minimum.
 
-export function createMfdDesigner({ root, document, client, getProfiles, confirm = () => false, onClose = () => {}, makeId }) {
+export function createMfdDesigner({ root, document, client, getProfiles, confirm = () => false, onClose = () => {}, makeId, templates }) {
   let draft = null, active = false, opened = false, busy = false, screenId = null, widgetId = null, variant = "desktop", preview = false;
   let previewHost = null, generation = 0, message = "", error = false, comparison = null;
+  let templating = false;
   const disposers = [];
   function clear() { previewHost?.unmount(); previewHost = null; for (const dispose of disposers.splice(0)) dispose(); root.replaceChildren(); }
   function node(tag, text = "", className = "") { const n = document.createElement(tag); n.textContent = text; n.className = className; return n; }
@@ -160,9 +161,16 @@ export function createMfdDesigner({ root, document, client, getProfiles, confirm
         else parent.append(node("p", "Pasos mal formados. Elimina y recrea este widget; se protegerán los datos originales al guardar."));
       }
       if (w.kind === "manual-data-display") {
+        if (draft.types.find((t) => t.kind === w.kind)?.supportedVersions?.includes(2)) field(parent, "Formato manual", c.valueType || "number", (value) => {
+          if (value === (c.valueType || "number")) return;
+          if (confirm(`¿Cambiar el formato manual? Se usa la versión explícita 2 del widget. No se convierten datos ni se modifican layouts.${recordWarning(screenId, w.id)}`)) mutate(() => draft.manualFormat(screenId, w.id, value)); else render();
+        }, { options: [{ id: "number", name: "Número" }, { id: "text", name: "Texto / observaciones" }] });
+        if (c.valueType === "text") field(parent, "Máximo de caracteres (1–2000)", c.maxLength, (value) => { c.maxLength = Number(value); }, { type: "number" });
+        else {
         field(parent, "Unidad", c.unit || "", (value) => { c.unit = value; }, { maxLength: 80 });
         field(parent, "Precisión (0–6)", c.precision, (value) => { c.precision = value === "" ? null : Number(value); }, { type: "number" });
         for (const [key, label] of [["minimum", "Valor mínimo (vacío = sin límite)"], ["maximum", "Valor máximo (vacío = sin límite)"]]) field(parent, label, c[key], (value) => { c[key] = value.trim() ? Number(value) : null; }, { type: "number" });
+        }
       }
     }
     const grid = selectedScreen().layouts[variant], p = grid?.items.find((item) => item.widgetId === w.id);
@@ -293,6 +301,10 @@ export function createMfdDesigner({ root, document, client, getProfiles, confirm
     button("RECUPERAR GUARDADO", reload, actions); button("REVISAR ACTUAL", review, actions);
     button(preview ? "VOLVER A EDITAR" : "VISTA PREVIA", () => mutate(() => { preview = !preview; }), actions);
     button("CERRAR EDITOR", close, actions); header.append(actions); root.append(header);
+    if (templates) button("SHIP TEMPLATES", () => {
+      if (draft?.dirty && !confirm("¿Descartar el borrador antes de abrir plantillas? La incorporación trabaja con el diseño guardado del servidor.")) return;
+      draft?.discard(); templating = true; clear(); root.hidden = true; void templates.open(draft?.profile.id);
+    }, actions);
     root.append(node("p", "EDIT / LOCAL PREVIEW // SIN TECLAS, MACROS NI OBS. Los valores de prueba son locales. AFK existente no se inicia ni detiene al navegar.", "mfd-design-safety"));
     const status = node("p", message, "mfd-design-status"); status.dataset.role = "status"; status.dataset.state = error ? "error" : "idle"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); root.append(status);
     if (!draft) return;
@@ -318,7 +330,13 @@ export function createMfdDesigner({ root, document, client, getProfiles, confirm
   return {
     get editing() { return opened; }, get draft() { return draft; }, get pending() { return busy; },
     async open(profileId) { active = true; opened = true; if (!draft) await load(profileId); else render(); },
-    resume() { active = true; render(); }, suspend() { active = false; clear(); root.hidden = true; },
+    resume() { active = true; if (templating) templates.resume(); else render(); },
+    suspend() { active = false; clear(); templates?.suspend(); root.hidden = true; },
+    returnFromTemplates(result) {
+      templating = false; templates?.close();
+      if (result) { draft = createDesignerDraft(result.design, { makeId }); screenId = result.screenIds[0]; widgetId = null; preview = false; comparison = null; message = `PLANTILLA INCORPORADA // Backup: ${result.local_backup}`; error = false; }
+      render();
+    },
     close, save, reload, review,
     selectScreen(id) { if (busy) return; draft.screen(id); screenId = id; widgetId = null; render(); },
     selectWidget(id) { if (busy) return; draft.widget(screenId, id); widgetId = id; render(); },

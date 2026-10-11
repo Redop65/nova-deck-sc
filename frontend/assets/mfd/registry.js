@@ -10,12 +10,12 @@ export function createWidgetRegistry(types = [actionGroup, operationsChecklist, 
     registered.set(type.kind, Object.freeze(type));
   }
   return {
-    catalogue: () => [...registered.values()].map(({ kind, version, minimum, capabilities, dataSource }) => ({ kind, version, minimum, capabilities, dataSource })),
+    catalogue: () => [...registered.values()].map(({ kind, version, minimum, capabilities, dataSource, supportedVersions }) => ({ kind, version, minimum, capabilities, dataSource, supportedVersions: supportedVersions || [version] })),
     resolve(widget) {
       const type = registered.get(widget.kind);
-      if (!type || widget.version !== type.version) throw new Error("Tipo o versión de widget no soportados.");
+      if (!type || !(type.supportedVersions || [type.version]).includes(widget.version)) throw new Error("Tipo o versión de widget no soportados.");
       if (!widget.valid) throw new Error(widget.error || "Widget inválido.");
-      type.validate(widget.config);
+      type.validate(widget.config, widget.version);
       return type;
     },
   };

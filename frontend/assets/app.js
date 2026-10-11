@@ -9,6 +9,7 @@ import { createModeShell } from "./shell/controller.js";
 import { chooseMfdLayout } from "./core/mfd-layout.js";
 import { createMfdClient } from "./core/mfd-client.js";
 import { createDesignerClient } from "./core/designer-client.js";
+import { createTemplateClient } from "./core/template-client.js";
 
 const state = {
   profiles: [], activeProfile: "default", pages: [], activePage: null,
@@ -71,8 +72,15 @@ const shell = createModeShell({
     const { createMfdView } = await import("./views/mfd.js");
     const { createWidgetHost } = await import("./mfd/host.js");
     const { createMfdDesigner } = await import("./mfd/designer.js");
+    const { createTemplatePicker } = await import("./mfd/template-picker.js");
     let mfdView;
-    const designer = createMfdDesigner({ root: document.querySelector("#mfd-designer"), document,
+    let designer;
+    const templates = createTemplatePicker({ root: document.querySelector("#mfd-template-picker"), document,
+      client: createTemplateClient({ requestJson }), confirm: (message) => window.confirm(message),
+      onBack: () => designer.returnFromTemplates(), onInstalled: (result) => {
+        state.profiles = result.profiles; renderProfileOptions(); designer.returnFromTemplates(result);
+      } });
+    designer = createMfdDesigner({ root: document.querySelector("#mfd-designer"), document, templates,
       client: createDesignerClient({ requestJson }), getProfiles: () => state.profiles,
       confirm: (message) => window.confirm(message), onClose: () => { void mfdView?.resumeRuntime(); } });
     widgetHost = createWidgetHost({

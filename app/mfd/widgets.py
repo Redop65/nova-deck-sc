@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from math import isfinite
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, model_validator
 
@@ -59,6 +59,18 @@ class ManualConfig(StrictModel):
         return self
 
 
+class ManualConfigV2(ManualConfig):
+    # Explicit opt-in widget version. Version 1 remains number-only.
+    valueType: Literal["number", "text"]
+    maxLength: Annotated[int, Field(strict=True, ge=1, le=2000)] = 500
+
+    @model_validator(mode="after")
+    def text_units(self):
+        if self.valueType == "text" and (self.unit or self.minimum is not None or self.maximum is not None):
+            raise ValueError("Texto manual no admite unidades ni límites numéricos")
+        return self
+
+
 @dataclass(frozen=True)
 class WidgetType:
     kind: str
@@ -78,21 +90,30 @@ class WidgetType:
 class WidgetRegistry:
     def __init__(self):
         self._types = {}
+        self._versions = {}
 
     def register(self, descriptor):
         if descriptor.kind in self._types:
             raise ValueError(f"Widget ya registrado: {descriptor.kind}")
         self._types[descriptor.kind] = descriptor
+        self._versions[(descriptor.kind, descriptor.version)] = descriptor
+
+    def register_version(self, descriptor):
+        if descriptor.kind not in self._types or (descriptor.kind, descriptor.version) in self._versions:
+            raise ValueError("Versión duplicada o tipo no registrado")
+        self._versions[(descriptor.kind, descriptor.version)] = descriptor
 
     def catalogue(self):
-        return [item.metadata() for item in self._types.values()]
+        return [{**item.metadata(), "supportedVersions": sorted(version for kind, version in self._versions if kind == item.kind)}
+                for item in self._types.values()]
 
     def validate(self, definition):
-        descriptor = self._types.get(definition["kind"])
-        if descriptor is None:
+        kind, version = definition["kind"], definition.get("version", 1)
+        if kind not in self._types:
             raise DocumentError(f"Tipo de widget no registrado: {definition['kind']}")
-        if type(definition.get("version", 1)) is not int or definition.get("version", 1) != descriptor.version:
-            raise DocumentError(f"Versión no soportada para {descriptor.kind}")
+        if type(version) is not int or (kind, version) not in self._versions:
+            raise DocumentError(f"Versión no soportada para {kind}")
+        descriptor = self._versions[(kind, version)]
         try:
             config = descriptor.model.model_validate(definition.get("config", {})).model_dump(mode="json")
         except ValueError as exc:
@@ -138,6 +159,7 @@ def create_widget_registry():
     registry.register(WidgetType("action-group", 1, ActionGroupConfig, (3, 3, 240, 180), ("execute-reference",), "command-feedback"))
     registry.register(WidgetType("operations-checklist", 1, ChecklistConfig, (3, 4, 240, 240), ("read-data", "write-manual", "reset-confirmed"), "manual"))
     registry.register(WidgetType("manual-data-display", 1, ManualConfig, (3, 3, 240, 200), ("read-data", "write-manual"), "manual"))
+    registry.register_version(WidgetType("manual-data-display", 2, ManualConfigV2, (3, 3, 240, 200), ("read-data", "write-manual"), "manual"))
     return registry
 
 
@@ -149,6 +171,10 @@ def validate_value(kind, config, value):
         return dict(value)
     if kind != "manual-data-display":
         raise DocumentError("Este widget no admite datos operacionales editables.")
+    if config.get("valueType") == "text":
+        if not isinstance(value, str) or len(value) > config["maxLength"] or any(ord(c) < 32 and c not in "\n\r\t" for c in value):
+            raise DocumentError(f"Texto manual: máximo {config['maxLength']} caracteres, sin controles binarios.")
+        return value  # Text only, never HTML, formulas or executable commands.
     try:
         finite = type(value) in (int, float) and isfinite(value)
     except OverflowError:

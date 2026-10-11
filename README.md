@@ -15,7 +15,7 @@ Panel táctil local, estilo Stream Deck, para ejecutar atajos de teclado de Star
 - Mensajes visibles de éxito y error.
 - Integración opcional con OBS Studio mediante OBS WebSocket 5.
 
-## DECK / MFD (Fase 5)
+## DECK / MFD (Fase 6A)
 
 El selector **DECK | MFD**, debajo de la cabecera, cambia de entorno sin recargar la aplicación ni reiniciar el servidor. También permanece visible en modo cabina.
 
@@ -31,7 +31,7 @@ No hay migración de `buttons.json`. MFD incluye un editor visual independiente 
 
 ### Configuración MFD y layouts
 
-`config/mfd.json` tiene `schemaVersion: 1`, `revision` y `profiles`. Cada perfil usa exactamente el `id` de `/api/profiles`, no el nombre visible de la nave; contiene `screens` con ID único dentro de ese perfil, nombre, descripción, `widgets`, `layouts` y `visual`. Cada widget declara `id`, `kind`, `version: 1` y `config`. Los antiguos `{id, kind}` siguen siendo compatibles: tipos desconocidos/config inválida muestran error aislado. JSON nunca define código ejecutable.
+`config/mfd.json` tiene `schemaVersion: 1`, `revision` y `profiles`. Cada perfil usa exactamente el `id` de `/api/profiles`, no el nombre visible de la nave; contiene `screens` con ID único dentro de ese perfil, nombre, descripción, `widgets`, `layouts` y `visual`. Cada widget declara `id`, `kind`, `version` y `config`: los tres tipos originales siguen en versión 1; Manual Data Display admite también la versión 2 explícita para texto. Los antiguos `{id, kind}` siguen siendo compatibles: tipos desconocidos/config inválida muestran error aislado. JSON nunca define código ejecutable.
 
 Cada pantalla puede tener variantes independientes: `phone-portrait`, `phone-landscape`, `tablet-portrait`, `tablet-landscape` y `desktop`. El selector **DEVICE LAYOUT** permite Auto o una preferencia local. Auto considera el tamaño disponible, no el modelo del equipo. Si falta la variante, hay superposición, mínimos insuficientes o poco ancho, el renderer indica **STACK SEGURO** y apila todos los widgets sin modificar JSON. Elegir un layout no guarda configuración del servidor.
 
@@ -87,7 +87,36 @@ Los campos nuevos `initialScreenId`, `widget.visual`, descripción manual y `arc
 
 El canvas y la vista previa pueden desplazarse internamente para mantener controles legibles. No se escala automáticamente una pantalla grande hasta volverla ilegible. Límites: 100 pantallas/perfil, 100 widgets/pantalla, 120 columnas/filas, 1000 registros archivados y 2 MB/documento; no se purgan respaldos ni archivos históricos automáticamente.
 
-Detalles en [arquitectura y API del diseñador](docs/phase-5-architecture.md), [resultados, capturas y riesgos](docs/phase-5-results.md), [checklist reproducible](docs/phase-5-testing.md) y [propuesta Fase 6, no implementada](docs/phase-6-proposal.md).
+Detalles históricos en [arquitectura y API del diseñador](docs/phase-5-architecture.md), [resultados, capturas y riesgos](docs/phase-5-results.md), [checklist reproducible](docs/phase-5-testing.md) y [propuesta original de Fase 6](docs/phase-6-proposal.md). La implementación opt-in de Fase 6A se explica a continuación.
+
+### Ship Operations / Reclaimer — Fase 6A
+
+La plantilla es **opcional**. Abrir MFD o el diseñador no la instala ni modifica archivos.
+
+1. Reinicia el servidor después de actualizar el código y recarga el navegador. Entra en **MFD → DESIGN MFD → SHIP TEMPLATES**. Si hay un borrador de diseño, se pide confirmación antes de descartarlo para trabajar sobre la configuración guardada.
+2. Elige un **perfil destino**. Para un perfil existente solo puedes referenciar sus propios botones válidos. Si no existe Reclaimer, aparece **+ Crear perfil Reclaimer**: elige explícitamente de qué perfil copiar controles. Esa opción copia todas sus páginas y botones, incluidas macros, íconos y acciones OBS; no inventa asignaciones ni modifica los otros perfiles. El perfil origen debe pasar la validación al guardar.
+3. Selecciona hasta 12 controles válidos para Bridge. Los deshabilitados no se pueden seleccionar. Si no eliges ninguno, se omite Action Group; puedes agregarlo posteriormente desde el diseñador.
+4. Pulsa **PREVISUALIZAR PLANTILLA**. Revisa las tres pantallas y sus cinco variantes. El preview utiliza solo datos SIMULADOS en memoria; ni sus comandos ni sus botones GUARDAR ejecutan teclas, macros, OBS o escrituras operacionales. Los datos de preview se descartan y no se incorporan.
+5. **INCORPORAR PLANTILLA** pide confirmación, comprueba la revisión capturada y crea un backup completo previo. Agrega pantallas sin reemplazar ninguna existente; ante IDs ocupados usa sufijos `-2`, `-3`, etc. **VOLVER AL DISEÑADOR** cancela sin incorporar. Cambiar destino/controles invalida el preview anterior.
+6. Tras el guardado vuelve al diseñador para personalizar. Cierra el editor y selecciona explícitamente el perfil y la pantalla en MFD; incorporar no cambia automáticamente tu navegación ni la de otros dispositivos. Si el perfil tenía pantallas, mantiene su pantalla inicial; si estaba vacío, Bridge pasa a ser la inicial.
+
+| Pantalla | Contenido manual |
+| --- | --- |
+| Overview / Bridge | Controles DECK existentes, preflight, referencia de operación y observaciones |
+| Salvage Operations | Preparación, recuperación, RMC y Construction Materials en SCU, observaciones |
+| Cargo Management | Tipo de material, SCU declarados, cantidad de contenedores, organización, descarga/cierre y observaciones |
+
+Los valores son **registros independientes por perfil/pantalla/widget**, no inventario real. No se suman ni sincronizan SCU entre Salvage y Cargo; tampoco se calculan capacidades, ganancias o estados de nave. Un campo vacío indica dato no disponible, no cero. Cada GUARDAR operacional muestra procedencia MANUAL y fecha. Marcar un checklist no ejecuta comandos; el progreso utiliza IDs estables y solo se persiste al guardar. Guarda antes de cambiar pantalla.
+
+El diseñador incluye **Formato manual: Número / Texto**. Los números versión 1 mantienen sus reglas anteriores. Elegir Texto es una actualización explícita del widget a versión 2 (`valueType: "text"`, `maxLength`, sin unidades/límites numéricos), no una migración automática de archivos. Se guarda como texto literal, nunca HTML, fórmulas ni scripts. La plantilla limita observaciones a 1000 caracteres; en el editor el límite puede ser 1–2000. El navegador aplica un límite conservador a caracteres Unicode de dos unidades (por ejemplo algunos emojis). Cambiar formato no convierte datos existentes: valores incompatibles requieren confirmación y se archivan al guardar el diseño. Código anterior no puede representar los widgets versión 2; conserva un backup anterior si necesitas volver a una versión antigua.
+
+Ante `412`, conserva/copía tu borrador y usa **RECARGAR CATÁLOGO** explícitamente: revisa destino/controles y genera otro preview. No hay reintentos, sobrescritura ni instalación automática. La revisión incluye los cuatro documentos; un dato guardado por otro widget/dispositivo también puede invalidar la incorporación.
+
+Backups y restauración usan el sistema existente, esquema MFD 1 y backup v2 sin cambios. Restaurar es **completo**, no una recuperación selectiva de históricos; respalda antes. Las copias privadas pueden contener password OBS: no las publiques. Utiliza una sola instancia/worker por configuración y solo LAN confiable, sin puertos públicos.
+
+Demo segura: inicia `python -B -m tools.preview --widgets --port 18766`, abre `http://127.0.0.1:18766` y sigue los pasos anteriores. Todas las incorporaciones/valores de esta demo usan fixtures TEMP, TEST forzado y salida nativa bloqueada; no se instalan sobre tus JSON personales.
+
+Consulta [arquitectura/API](docs/phase-6a-architecture.md), [resultados y capturas](docs/phase-6a-results.md), [checklist físico y pruebas aisladas](docs/phase-6a-testing.md) y [propuesta Fase 6B, no implementada](docs/phase-6b-proposal.md). No hay sesiones operacionales compartidas, telemetría ni estado de conexión en vivo.
 
 ### Validación segura de desarrollo
 
@@ -100,7 +129,7 @@ Para probar cambios sin utilizar tus configuraciones ni enviar teclas/OBS reales
 
 El primer comando termina antes de iniciar el segundo. Abre `http://127.0.0.1:18765` para el preview y `http://127.0.0.1:18765/__preview__/contracts` para los contratos JavaScript automatizados. Este servidor separado utiliza JSON sintéticos en TEMP, bloqueo obligatorio de prueba y barreras de teclado, OBS y red saliente. Las rutas de contratos no existen en el servidor normal. Detén el preview con Ctrl+C; no es un reemplazo de `start.bat`.
 
-El [checklist de Fase 5](docs/phase-5-testing.md) explica la demo segura desde celular y distingue lo automatizado de lo pendiente en equipos físicos. El runner actual tiene 155 contratos JS; los documentos de fases anteriores conservan resultados históricos.
+El [checklist de Fase 6A](docs/phase-6a-testing.md) explica la demo segura desde celular y distingue lo automatizado de lo pendiente en equipos físicos. El runner actual tiene 181 contratos JS; los documentos de fases anteriores conservan resultados históricos.
 
 ## Requisitos de Windows
 
@@ -631,7 +660,7 @@ Abre el panel desde su URL HTTP local, no haciendo doble clic en `index.html`: l
 
 Las cuatro claves de preferencias existentes no cambian. Perfil/página siguen siendo estado del cliente; no existe selección global en servidor ni sincronización automática entre dispositivos. En Fase 1B, pestañas del mismo navegador/origen compartían localStorage al recargar; Fase 2 añade navegación propia por pestaña usando sessionStorage. AFK, acciones sobre el PC y configuración editada siguen siendo compartidos.
 
-El resultado histórico de Fase 1B fue **199 pruebas Python y 20 contratos JavaScript aprobados** y el de Fase 2 **216 pruebas Python y 42 contratos JavaScript aprobados**. Consulta el [informe de Fase 4](docs/phase-4-results.md) para el resultado actual. Ninguna suite equivale a pruebas en un celular real.
+El resultado histórico de Fase 1B fue **199 pruebas Python y 20 contratos JavaScript aprobados** y el de Fase 2 **216 pruebas Python y 42 contratos JavaScript aprobados**. Consulta el [informe de Fase 6A](docs/phase-6a-results.md) para el resultado actual. Ninguna suite equivale a pruebas en un celular real.
 
 ## Logs y modo debug
 
