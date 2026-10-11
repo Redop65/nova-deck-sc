@@ -1,37 +1,89 @@
-// Placeholder workspace: no widgets, telemetry, execution or server persistence.
-export const mfdScreens = Object.freeze([
-  { id: "overview", name: "Overview" },
-  { id: "operations", name: "Operations" },
-]);
-
-export function createMfdView({ root, profileSelect, screenSelect, heading, profileName, navigation, getProfiles, getDefaultProfile, onError, document }) {
-  function render() {
+// Read-only view. Catalogue loader injected; no actions, widgets or timers.
+export function createMfdView({ root, profileSelect, screenSelect, heading, profileName, navigation, getProfiles, getDefaultProfile,
+  loadScreens, layoutSelect, layoutStatus, status, description, workspace, retry, chooseLayout,
+  getViewport = () => ({ width: 1, height: 1 }), subscribeResize = () => {}, onError, document }) {
+  let mounted = false, generation = 0, screens = [], selectedProfile = null;
+  function options(select, entries) {
+    select.replaceChildren(...entries.map((item) => {
+      const option = document.createElement("option");
+      option.value = item.id; option.textContent = item.name; return option;
+    }));
+  }
+  function message(text, error = false) {
+    if (status) { status.textContent = text; status.dataset.state = error ? "error" : "idle"; }
+  }
+  function layout() {
+    if (!mounted) return;
+    const selected = screens.find((item) => item.id === screenSelect.value);
+    const preference = navigation.snapshot().mfdLayout;
+    if (layoutSelect) layoutSelect.value = preference;
+    const variant = chooseLayout?.(getViewport(), preference) || "desktop";
+    const grid = selected?.layouts?.[variant];
+    if (workspace) {
+      workspace.dataset.layout = variant;
+      workspace.dataset.accent = selected?.visual?.accent || "theme";
+      workspace.dataset.grid = String(selected?.visual?.grid !== false);
+      workspace.dataset.density = selected?.visual?.density || "comfortable";
+    }
+    if (layoutStatus) layoutStatus.textContent = `${preference === "auto" ? "AUTO // " : "MANUAL // "}${variant} · ${grid ? `${grid.columns} × ${grid.rows}` : "layout sin definir"}`;
+  }
+  function selectScreen() {
+    const selected = screens.find((item) => item.id === screenSelect.value) || screens[0];
+    heading.textContent = selected?.name || "Sin pantallas";
+    if (description) description.textContent = selected?.description || "Este perfil todavía no tiene pantallas MFD configuradas.";
+    if (selected) { screenSelect.value = selected.id; navigation.setMfd(selectedProfile, selected.id); }
+    layout();
+  }
+  function renderProfiles() {
     const profiles = getProfiles();
     if (!profiles.length) throw new Error("No hay perfiles disponibles para MFD.");
     const saved = navigation.snapshot();
     const profile = profiles.find((item) => item.id === saved.mfdProfile)
       || profiles.find((item) => item.id === getDefaultProfile()) || profiles[0];
-    const screen = mfdScreens.find((item) => item.id === saved.mfdScreen) || mfdScreens[0];
-    profileSelect.replaceChildren(...profiles.map((item) => {
-      const option = document.createElement("option");
-      option.value = item.id; option.textContent = item.name; return option;
-    }));
-    screenSelect.replaceChildren(...mfdScreens.map((item) => {
-      const option = document.createElement("option");
-      option.value = item.id; option.textContent = item.name; return option;
-    }));
-    profileSelect.value = profile.id; screenSelect.value = screen.id;
-    profileName.textContent = profile.name; heading.textContent = screen.name;
-    navigation.setMfd(profile.id, screen.id);
+    options(profileSelect, profiles); profileSelect.value = profile.id;
+    selectedProfile = profile.id; profileName.textContent = profile.name;
   }
-  function change() {
-    try { navigation.setMfd(profileSelect.value, screenSelect.value); render(); }
-    catch (error) { onError(error); }
+  async function load() {
+    const current = ++generation, profile = selectedProfile;
+    screens = []; screenSelect.disabled = true; options(screenSelect, []);
+    heading.textContent = "Cargando MFD"; message("Cargando configuración local…");
+    if (description) description.textContent = "";
+    layout();
+    try {
+      const result = await loadScreens(profile);
+      if (!mounted || current !== generation) return;
+      if (result.profileId !== profile || !Array.isArray(result.screens)) throw new Error("Catálogo MFD incompatible.");
+      screens = result.screens;
+      options(screenSelect, screens);
+      const saved = navigation.snapshot().mfdScreen;
+      screenSelect.value = screens.some((screen) => screen.id === saved) ? saved : (screens[0]?.id || "");
+      screenSelect.disabled = !screens.length; selectScreen();
+      message(result.status === "missing" ? "mfd.json no existe. DECK sigue disponible; no se creó ni sobrescribió ningún archivo."
+        : screens.length ? "Configuración MFD cargada // Sin widgets ni datos del juego." : "Este perfil no tiene pantallas. No se cargarán pantallas de otra nave.");
+    } catch (error) {
+      if (!mounted || current !== generation) return;
+      screens = []; heading.textContent = "MFD no disponible";
+      if (description) description.textContent = "Puedes regresar a DECK o reintentar después de corregir el archivo.";
+      message(error.message, true); layout();
+    }
   }
-  profileSelect.addEventListener("change", change);
-  screenSelect.addEventListener("change", change);
+  profileSelect.addEventListener("change", () => {
+    try {
+      if (!getProfiles().some((profile) => profile.id === profileSelect.value)) throw new Error("Perfil MFD inválido.");
+      selectedProfile = profileSelect.value;
+      profileName.textContent = getProfiles().find((profile) => profile.id === selectedProfile).name;
+      navigation.setMfd(selectedProfile, navigation.snapshot().mfdScreen);
+      void load();
+    } catch (error) { onError(error); }
+  });
+  screenSelect.addEventListener("change", () => {
+    try { selectScreen(); } catch (error) { onError(error); }
+  });
+  layoutSelect?.addEventListener("change", () => { navigation.setMfdLayout(layoutSelect.value); layout(); });
+  retry?.addEventListener("click", () => { if (mounted) void load(); });
+  subscribeResize(layout); // One listener per view factory, no polling.
   return {
-    mount() { render(); root.hidden = false; },
-    unmount() { root.hidden = true; },
+    mount() { renderProfiles(); mounted = true; root.hidden = false; return load(); },
+    unmount() { mounted = false; ++generation; root.hidden = true; },
   };
 }

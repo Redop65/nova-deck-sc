@@ -6,6 +6,7 @@ import { colors, themes, customIconPattern, slugify, actionType, intervalRangeLa
 import { browserNavigation } from "./core/navigation.js";
 import { createDeckView } from "./views/deck.js";
 import { createModeShell } from "./shell/controller.js";
+import { chooseMfdLayout } from "./core/mfd-layout.js";
 
 const state = {
   profiles: [], activeProfile: "default", pages: [], activePage: null,
@@ -69,6 +70,12 @@ const shell = createModeShell({
       screenSelect: document.querySelector("#mfd-screen-select"), heading: document.querySelector("#mfd-screen-title"),
       profileName: document.querySelector("#mfd-profile-name"), navigation, getProfiles: () => state.profiles,
       getDefaultProfile: () => state.activeProfile, onError, document,
+      loadScreens: (profile) => requestJson(`/api/mfd/profiles/${encodeURIComponent(profile)}/screens`),
+      layoutSelect: document.querySelector("#mfd-layout-select"), layoutStatus: document.querySelector("#mfd-layout-status"),
+      status: document.querySelector("#mfd-status"), description: document.querySelector("#mfd-description"),
+      workspace: document.querySelector("#mfd-workspace"), retry: document.querySelector("#mfd-retry"), chooseLayout: chooseMfdLayout,
+      getViewport: () => ({ width: window.visualViewport?.width || window.innerWidth, height: window.visualViewport?.height || window.innerHeight }),
+      subscribeResize: (callback) => { window.addEventListener("resize", callback); window.visualViewport?.addEventListener("resize", callback); },
     });
   },
 });

@@ -13,4 +13,5 @@ tests/backups/
 .idea/
 .vscode/
 config/settings.json
+config/mfd-data.json
 config/backups/

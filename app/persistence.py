@@ -75,13 +75,18 @@ def atomic_json_write(path: Path, data, *, exclusive=False) -> None:
 
 
 class ConfigurationStore:
-    """One coordinated pair of files. Single server process, shared thread locks."""
+    """Coordinated documents. Single server process, shared thread locks."""
 
-    def __init__(self, buttons_path: Path, settings_path: Path):
+    def __init__(self, buttons_path: Path, settings_path: Path, *, extra_paths=None):
         self.paths = {"buttons": Path(buttons_path), "settings": Path(settings_path)}
         self.backups_dir = Path(buttons_path).parent / "backups"
+        # Retain the Phase 1A journal identity: recover old interrupted imports
+        # before serving. Entries whitelist determines the actual destinations.
         identity = "\0".join(os.path.normcase(str(p.resolve())) for p in self.paths.values())
         self.journal = self.backups_dir / f".transaction-{sha256(identity.encode()).hexdigest()[:20]}.json"
+        self.paths.update({name: Path(path) for name, path in (extra_paths or {}).items()})
+        if len({os.path.normcase(str(p.resolve())) for p in self.paths.values()}) != len(self.paths):
+            raise ValueError("Los documentos deben usar archivos distintos.")
 
     @contextmanager
     def locked(self):

@@ -205,18 +205,25 @@
         <div class="mfd-controls">
           <label><small>SHIP PROFILE</small><select id="mfd-profile-select" aria-label="MFD ship profile"></select></label>
           <label><small>SCREEN</small><select id="mfd-screen-select" aria-label="MFD screen"></select></label>
+          <label><small>DEVICE LAYOUT</small><select id="mfd-layout-select" aria-label="MFD device layout">
+            <option value="auto">Auto</option><option value="phone-portrait">Celular vertical</option>
+            <option value="phone-landscape">Celular horizontal</option><option value="tablet-portrait">Tablet vertical</option>
+            <option value="tablet-landscape">Tablet horizontal</option><option value="desktop">Escritorio</option>
+          </select></label>
         </div>
       </header>
       <aside class="mfd-notice" aria-label="Estado de desarrollo MFD">
         <strong>EN DESARROLLO</strong><span>Entorno visual inicial. Sin widgets ni telemetría de Star Citizen.</span>
       </aside>
+      <div class="mfd-config-status"><p id="mfd-status" role="status" aria-live="polite"></p><button id="mfd-retry" type="button">RELOAD MFD</button></div>
       <section id="mfd-workspace" class="mfd-workspace" aria-label="Espacio reservado para futuros widgets">
         <div class="mfd-empty">
           <div class="mfd-empty-mark" aria-hidden="true">[ + ]</div>
           <h2>WORKSPACE STANDBY</h2>
-          <p>Tu computadora auxiliar comienza aquí.</p>
+          <p id="mfd-description">Tu computadora auxiliar comienza aquí.</p>
           <p>Este espacio está reservado para futuros módulos. Cambiar de pantalla o perfil no ejecuta acciones.</p>
           <small>NO GAME DATA // NO SIMULATED TELEMETRY</small>
+          <small id="mfd-layout-status"></small>
         </div>
       </section>
     </section>

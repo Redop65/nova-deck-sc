@@ -157,11 +157,11 @@ def app_factory(config_path: Path, settings_path: Path, tmp_path: Path):
 
     applications = []
 
-    def factory(config_path=config_path, force_test_mode=True, debug_override=None, settings_path=settings_path):
-        for candidate in (config_path, settings_path):
+    def factory(config_path=config_path, force_test_mode=True, debug_override=None, settings_path=settings_path, mfd_path=None, mfd_data_path=None):
+        for candidate in (config_path, settings_path, mfd_path or Path(config_path).parent / "mfd.json", mfd_data_path or Path(config_path).parent / "mfd-data.json"):
             if not _inside(Path(candidate).resolve(), tmp_path.resolve()):
                 raise IsolationViolation("app_factory exige configuraciones dentro del tmp_path del caso.")
-        application = create_app(config_path, force_test_mode, debug_override, settings_path)
+        application = create_app(config_path, force_test_mode, debug_override, settings_path, mfd_path, mfd_data_path)
         applications.append(application)
         return application
 

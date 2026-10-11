@@ -148,25 +148,27 @@ export async function runDualModeContracts({ navigation: navModule, shell, deck:
     const navigation = navModule.createNavigation(), root = node(), profileSelect = node(), screenSelect = node(), heading = node(), profileName = node();
     const errors = [];
     const view = mfdModule.createMfdView({ root, profileSelect, screenSelect, heading, profileName, navigation,
-      getProfiles: () => profiles, getDefaultProfile: () => "default", onError: (error) => errors.push(error), document: { createElement: node } });
+      getProfiles: () => profiles, getDefaultProfile: () => "default", onError: (error) => errors.push(error), document: { createElement: node },
+      loadScreens: async (profileId) => ({ profileId, screens: [{ id: "overview", name: "Overview" }, { id: "operations", name: "Operations" }], status: "ready" }) });
     return { view, navigation, root, profileSelect, screenSelect, heading, profileName, errors };
   }
-  await test("MFD profiles and two empty screens remember choices with one listener", () => {
-    const f = mfdFixture(); f.view.mount(); f.profileSelect.value = "vulture"; f.screenSelect.value = "operations"; f.screenSelect.emit("change");
-    for (let i = 0; i < 100; i++) { f.view.unmount(); f.view.mount(); }
+  await test("MFD profiles and two empty screens remember choices with one listener", async () => {
+    const f = mfdFixture(); await f.view.mount(); f.profileSelect.value = "vulture"; f.profileSelect.emit("change"); await Promise.resolve();
+    f.screenSelect.value = "operations"; f.screenSelect.emit("change");
+    for (let i = 0; i < 100; i++) { f.view.unmount(); await f.view.mount(); }
     equal(f.profileName.textContent, "Vulture"); equal(f.heading.textContent, "Operations");
     equal(f.profileSelect.listeners.change.length, 1); equal(f.screenSelect.listeners.change.length, 1);
   });
-  await test("missing saved MFD profile/screen safely resolve to catalogue defaults", () => {
-    const f = mfdFixture(); f.navigation.setMfd("removed", "removed-screen"); f.view.mount();
+  await test("missing saved MFD profile/screen safely resolve to catalogue defaults", async () => {
+    const f = mfdFixture(); f.navigation.setMfd("removed", "removed-screen"); await f.view.mount();
     equal(f.profileSelect.value, "default"); equal(f.screenSelect.value, "overview");
   });
-  await test("MFD labels remain text, never interpolated HTML", () => {
-    const f = mfdFixture([{ id: "default", name: "<img src=x onerror=alert(1)>" }]); f.view.mount();
+  await test("MFD labels remain text, never interpolated HTML", async () => {
+    const f = mfdFixture([{ id: "default", name: "<img src=x onerror=alert(1)>" }]); await f.view.mount();
     equal(f.profileName.textContent, "<img src=x onerror=alert(1)>"); assert(!("innerHTML" in f.profileName));
   });
-  await test("MFD change errors invoke recovery without executing anything", () => {
-    const f = mfdFixture(); f.view.mount(); f.profileSelect.value = null; f.profileSelect.emit("change");
+  await test("MFD change errors invoke recovery without executing anything", async () => {
+    const f = mfdFixture(); await f.view.mount(); f.profileSelect.value = null; f.profileSelect.emit("change");
     equal(f.errors.length, 1); equal(f.navigation.snapshot().mfdProfile, "default");
   });
   await test("missing new MFD markup in a mixed deployment never crashes legacy DECK", async () => {

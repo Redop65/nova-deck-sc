@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "revision": 0,
+  "profiles": [
+    { "id": "default", "screens": [
+      { "id": "overview", "name": "Overview", "description": "Preview vacío; sin datos operacionales.", "widgets": [],
+        "layouts": {
+          "phone-portrait": { "columns": 4, "rows": 12, "items": [] },
+          "phone-landscape": { "columns": 12, "rows": 4, "items": [] },
+          "tablet-portrait": { "columns": 8, "rows": 12, "items": [] },
+          "tablet-landscape": { "columns": 12, "rows": 8, "items": [] },
+          "desktop": { "columns": 12, "rows": 12, "items": [] }
+        }, "visual": { "accent": "theme", "grid": true, "density": "comfortable" } },
+      { "id": "operations", "name": "Operations", "description": "Otra pantalla vacía de preview.", "widgets": [], "layouts": {} }
+    ] }
+  ]
+}

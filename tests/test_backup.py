@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from tests.client import RevisionClient as TestClient
 
-from app.backup import BackupError, BackupManager
+from app.backup import BACKUP_VERSION, BackupError, BackupManager
 
 
 def make_manager(tmp_path: Path, config_path: Path) -> tuple[BackupManager, Path, Path]:
@@ -40,7 +40,7 @@ def test_safe_export_omits_obs_password_and_lists_icons(tmp_path: Path, config_p
     try:
         backup = manager.export()
         assert backup["format"] == "nova-deck-backup"
-        assert backup["version"] == 1
+        assert backup["version"] == BACKUP_VERSION
         assert "password" not in backup["configuration"]["settings"]["obs"]
         assert backup["secrets"]["obs_password_included"] is False
         assert "assets/icons/landing-gear.svg" in backup["icon_references"]

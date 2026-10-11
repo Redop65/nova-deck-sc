@@ -81,7 +81,7 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765):
     sys.dont_write_bytecode = True
     try:
         directory.mkdir(parents=True, exist_ok=True)
-        for source, destination in (("deck.json", "buttons.json"), ("settings.json", "settings.json")):
+        for source, destination in (("deck.json", "buttons.json"), ("settings.json", "settings.json"), ("mfd.json", "mfd.json"), ("mfd-data.json", "mfd-data.json")):
             shutil.copyfile(ROOT / "tests/fixtures" / source, directory / destination)
         with ExitStack() as stack:
             original_pair = socket.socketpair
@@ -119,7 +119,7 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765):
             @application.get("/__preview__/contracts/{suite}.js", include_in_schema=False)
             def contracts_script(suite: str):
                 from fastapi import HTTPException
-                names = {"core": "frontend_contracts.js", "dual": "dual_mode_contracts.js"}
+                names = {"core": "frontend_contracts.js", "dual": "dual_mode_contracts.js", "mfd": "mfd_contracts.js"}
                 if suite not in names:
                     raise HTTPException(404, "Suite desconocida")
                 return FileResponse(ROOT / "tests" / names[suite], media_type="text/javascript", headers={"Cache-Control": "no-store"})

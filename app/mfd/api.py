@@ -1,0 +1,129 @@
+"""Read/write configuration routes only; no actions or shared navigation state."""
+import asyncio
+import json
+import logging
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+
+from app.backup import BackupError
+from app.mfd.models import DocumentError
+from app.mfd.service import MfdService
+
+LIMIT = 2 * 1024 * 1024
+LOGGER = logging.getLogger("nova_deck")
+
+
+async def local_document(request: Request):
+    # No CORS relaxation. Browser writes must originate at this exact server.
+    # Origin-less CLI requests are allowed on the trusted LAN, not authenticated.
+    origin = request.headers.get("origin")
+    expected = urlsplit(str(request.url))
+    try:
+        parsed = urlsplit(origin or "")
+    except ValueError as exc:
+        raise HTTPException(403, "Origin inválido; abre el panel desde la URL local del servidor.") from exc
+    if origin and (parsed.scheme, parsed.netloc) != (expected.scheme, expected.netloc):
+        raise HTTPException(403, "Origen no permitido: abre el panel desde la URL local del servidor.")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > LIMIT:
+            raise HTTPException(413, "El documento MFD supera el límite de 2 MB.")
+        body.extend(chunk)
+    try:
+        return json.loads(body.decode("utf-8-sig"))
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise HTTPException(422, f"JSON MFD mal formado: {exc}") from exc
+
+
+def install_mfd_api(app):
+    service = MfdService(app.state.config, app.state.backup)
+    app.state.mfd = service
+    router = APIRouter(prefix="/api/mfd", tags=["MFD configuration"])
+
+    @app.exception_handler(DocumentError)
+    async def invalid_mfd(request, exc):
+        LOGGER.warning("MFD rechazado: %s", exc)
+        return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+    def respond(response, payload):
+        revision = service.store.revision()
+        response.headers["ETag"] = revision
+        response.headers["Cache-Control"] = "no-store"
+        return {**payload, "revision": revision}
+
+    def kind_or_404(kind):
+        if kind not in {"mfd", "mfd-data"}:
+            raise HTTPException(404, "Documento MFD desconocido")
+
+    @router.get("/revision")
+    def revisions(response: Response):
+        with service.store.locked():
+            documents = {}
+            for kind in ("mfd", "mfd-data"):
+                try:
+                    data, status = service.read(kind)
+                    documents[kind] = {"status": status, "schemaVersion": data["schemaVersion"], "documentRevision": data["revision"]}
+                except DocumentError as exc:
+                    documents[kind] = {"status": "invalid", "error": str(exc)}
+            return respond(response, {"ok": True, "documents": documents})
+
+    @router.get("/documents/{kind}")
+    def document(kind: str, response: Response):
+        kind_or_404(kind)
+        with service.store.locked():
+            data, status = service.read(kind)
+            return respond(response, {"ok": True, "document": data, "status": status})
+
+    @router.post("/documents/{kind}/validate")
+    async def validate(kind: str, request: Request, response: Response):
+        kind_or_404(kind)
+        payload = await local_document(request)
+        with service.store.locked():
+            data = service.validate(kind, payload)
+            return respond(response, {"ok": True, "document": data})
+
+    @router.put("/documents/{kind}")
+    async def save(kind: str, request: Request, response: Response):
+        kind_or_404(kind)
+        payload = await local_document(request)
+        try:
+            result = await asyncio.to_thread(service.save, kind, payload, request.headers.get("If-Match"))
+        except BackupError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        response.headers["ETag"] = result["revision"]
+        response.headers["Cache-Control"] = "no-store"
+        return result
+
+    @router.get("/profiles/{profile_id}/screens")
+    def screens(profile_id: str, response: Response):
+        with service.store.locked():
+            if profile_id not in service.profile_ids():
+                raise HTTPException(404, "Perfil DECK no encontrado")
+            data, status = service.read("mfd")
+            selected = next((profile for profile in data["profiles"] if profile["id"] == profile_id), {"screens": []})
+            return respond(response, {"ok": True, "profileId": profile_id, "screens": selected["screens"], "status": status, "documentRevision": data["revision"]})
+
+    @router.get("/profiles/{profile_id}/screens/{screen_id}")
+    def screen(profile_id: str, screen_id: str, response: Response):
+        with service.store.locked():
+            selected = service.screen(service.read("mfd")[0], profile_id, screen_id)
+            if selected is None:
+                raise HTTPException(404, "Pantalla MFD no encontrada en este perfil")
+            return respond(response, {"ok": True, "screen": selected, "profileId": profile_id})
+
+    @router.put("/profiles/{profile_id}/screens/{screen_id}/layouts/{variant}")
+    async def layout(profile_id: str, screen_id: str, variant: str, request: Request, response: Response):
+        payload = await local_document(request)
+        try:
+            result = await asyncio.to_thread(service.save_layout, profile_id, screen_id, variant, payload, request.headers.get("If-Match"))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except BackupError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        response.headers["ETag"] = result["revision"]
+        response.headers["Cache-Control"] = "no-store"
+        return result
+
+    app.include_router(router)

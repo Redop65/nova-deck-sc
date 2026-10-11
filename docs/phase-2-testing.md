@@ -1,5 +1,7 @@
 # Fase 2 — Checklist reproducible y pruebas aisladas
 
+Documento histórico. Para el catálogo persistido y el runner actual de 62 contratos, utilizar [el checklist de Fase 3](phase-3-testing.md); Vulture sin pantallas ya no hereda Operations.
+
 Este procedimiento no utiliza `config/buttons.json`, `config/settings.json` ni backups personales. No ejecutes `start.bat` para pruebas automáticas. `start-test.bat` bloquea acciones, pero utiliza configuración personal: **no es el entorno aislado de esta revisión**.
 
 ## 1. Suite Python (automatizada)

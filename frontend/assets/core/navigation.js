@@ -21,6 +21,7 @@ export function createNavigation({ deviceStorage, tabStorage } = {}) {
       deckPages: pages,
       mfdProfile: raw?.version === 1 && identifier(raw.mfdProfile) ? raw.mfdProfile : null,
       mfdScreen: raw?.version === 1 && identifier(raw.mfdScreen) ? raw.mfdScreen : "overview",
+      mfdLayout: raw?.version === 1 && ["auto", "phone-portrait", "phone-landscape", "tablet-portrait", "tablet-landscape", "desktop"].includes(raw.mfdLayout) ? raw.mfdLayout : "auto",
     };
   }
   const tab = read(tabStorage);
@@ -48,6 +49,10 @@ export function createNavigation({ deviceStorage, tabStorage } = {}) {
     setMfd(profile, screen) {
       if (!identifier(profile) || !identifier(screen)) throw new Error("Navegación MFD inválida.");
       state.mfdProfile = profile; state.mfdScreen = screen; save();
+    },
+    setMfdLayout(layout) {
+      if (!["auto", "phone-portrait", "phone-landscape", "tablet-portrait", "tablet-landscape", "desktop"].includes(layout)) throw new Error("Layout MFD desconocido.");
+      state.mfdLayout = layout; save();
     },
   };
 }

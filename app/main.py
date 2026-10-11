@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.afk import AfkController, AfkModeConflict
-from app.backup import BackupError, BackupManager, BackupWriteError
+from app.backup import BACKUP_FORMAT, BACKUP_LIMIT, BackupError, BackupManager, BackupWriteError
 from app.config import ButtonConfig
 from app.keyboard import KeyboardSender
 from app.models import AfkRequest, AfkSettingsRequest, ButtonMutation, CommandRequest
@@ -26,6 +26,7 @@ from app.persistence import PersistenceError, RevisionConflict, RevisionRequired
 from app.cancellation import ActionCancelled, Cancellation
 from app.services.actions import ActionError, ActionService
 from app.services.validation import validate_action
+from app.mfd.api import install_mfd_api
 
 ROOT = Path(__file__).resolve().parents[1]
 APP_VERSION = "1.2.1"
@@ -57,6 +58,8 @@ def create_app(
     force_test_mode: bool = False,
     debug_override: bool | None = None,
     settings_path: Path | None = None,
+    mfd_path: Path | None = None,
+    mfd_data_path: Path | None = None,
 ) -> FastAPI:
     settings_path = settings_path or ROOT / "config" / "settings.json"
     runtime = load_app_settings(settings_path)
@@ -87,7 +90,7 @@ def create_app(
     )
     buttons_path = config_path or ROOT / "config" / "buttons.json"
     app.state.config = ButtonConfig(buttons_path)
-    app.state.backup = BackupManager(buttons_path, settings_path, APP_VERSION)
+    app.state.backup = BackupManager(buttons_path, settings_path, APP_VERSION, mfd_path=mfd_path, mfd_data_path=mfd_data_path)
     app.state.cancellation = Cancellation()
     app.state.stop_lock = Lock()
     app.state.keyboard = KeyboardSender(app.state.cancellation, force_test_mode=force_test_mode)
@@ -297,13 +300,20 @@ def create_app(
 
     @app.post("/api/backup/import")
     async def import_backup(request: Request, response: Response) -> dict:
-        body = await request.body()
-        if len(body) > 2 * 1024 * 1024:
-            raise HTTPException(status_code=413, detail="El backup supera el límite de 2 MB.")
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > BACKUP_LIMIT:
+                raise HTTPException(status_code=413, detail="El backup supera el límite de 8 MB.")
+            body.extend(chunk)
+        legacy_oversized = len(body) > 2 * 1024 * 1024
         try:
             payload = json.loads(body.decode("utf-8-sig"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        except (UnicodeDecodeError, ValueError, RecursionError) as exc:
+            if legacy_oversized:
+                raise HTTPException(status_code=413, detail="El backup antiguo o no reconocido supera el límite de 2 MB.") from exc
             raise HTTPException(status_code=422, detail=f"JSON mal formado: {exc}") from exc
+        if legacy_oversized and not (isinstance(payload, dict) and payload.get("format") == BACKUP_FORMAT and type(payload.get("version")) is int and payload["version"] == 2):
+            raise HTTPException(status_code=413, detail="El backup antiguo o no reconocido supera el límite de 2 MB.")
         try:
             with request.app.state.backup.store.mutation(request.headers.get("If-Match")):
                 result = request.app.state.backup.import_backup(payload)
@@ -368,6 +378,7 @@ def create_app(
         )
         return result
 
+    install_mfd_api(app)
     frontend = ROOT / "frontend"
     app.mount(
         "/assets/icons",

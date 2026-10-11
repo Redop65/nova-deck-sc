@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "revision": 0,
+  "profiles": [
+    {
+      "id": "default",
+      "screens": [
+        {
+          "id": "overview",
+          "name": "Overview",
+          "description": "Pantalla inicial vacía. Configuración MFD, sin datos del juego.",
+          "widgets": [],
+          "layouts": {
+            "phone-portrait": { "columns": 4, "rows": 12, "items": [] },
+            "phone-landscape": { "columns": 12, "rows": 4, "items": [] },
+            "tablet-portrait": { "columns": 8, "rows": 12, "items": [] },
+            "tablet-landscape": { "columns": 12, "rows": 8, "items": [] },
+            "desktop": { "columns": 12, "rows": 12, "items": [] }
+          },
+          "visual": { "accent": "theme", "grid": true, "density": "comfortable" }
+        }
+      ]
+    }
+  ]
+}

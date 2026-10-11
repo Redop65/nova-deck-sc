@@ -18,13 +18,16 @@
   import * as shell from "/assets/shell/controller.js";
   import * as deck from "/assets/views/deck.js";
   import * as mfd from "/assets/views/mfd.js";
+  import * as layout from "/assets/core/mfd-layout.js";
   import { runFrontendContracts } from "/__preview__/contracts/core.js";
   import { runDualModeContracts } from "/__preview__/contracts/dual.js";
+  import { runMfdContracts } from "/__preview__/contracts/mfd.js";
   const output = document.querySelector("#results");
   try {
     const core = await runFrontendContracts({ api, actions, preferences, feedback, utils });
     const dual = await runDualModeContracts({ navigation, shell, deck, mfd });
-    output.textContent = `${core.passed + dual.passed} PASSED / 0 FAILED\n\n` + [...core.cases, ...dual.cases].map((name) => "PASS — " + name).join("\n");
+    const persistence = await runMfdContracts({ navigation, mfd, layout });
+    output.textContent = `${core.passed + dual.passed + persistence.passed} PASSED / 0 FAILED\n\n` + [...core.cases, ...dual.cases, ...persistence.cases].map((name) => "PASS — " + name).join("\n");
     output.dataset.result = "passed";
   } catch (error) {
     output.textContent = "FAILED — " + error.message;
