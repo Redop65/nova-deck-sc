@@ -46,6 +46,7 @@ class ChecklistConfig(StrictModel):
 
 class ManualConfig(StrictModel):
     label: Name
+    description: str = Field(default="", max_length=500)
     unit: str = Field(default="", max_length=80)
     minimum: float | None = Field(default=None, allow_inf_nan=False, strict=True)
     maximum: float | None = Field(default=None, allow_inf_nan=False, strict=True)
@@ -100,6 +101,7 @@ class WidgetRegistry:
 
     def resolve(self, definition, profile_id, catalogue):
         result = {"id": definition["id"], "kind": definition["kind"], "valid": False,
+                  "visual": definition.get("visual", {"accent": "theme", "presentation": "standard"}),
                   "minimum": {"columns": 3, "rows": 3, "width": 240, "height": 180},
                   "capabilities": [], "dataSource": "unavailable"}
         try:

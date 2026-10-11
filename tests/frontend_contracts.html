@@ -26,17 +26,23 @@
   import * as manual from "/assets/mfd/manual-data-display.js";
   import * as ui from "/assets/mfd/ui.js";
   import * as client from "/assets/core/mfd-client.js";
+  import * as designerClient from "/assets/core/designer-client.js";
+  import * as draftModule from "/assets/mfd/designer-draft.js";
+  import * as designer from "/assets/mfd/designer.js";
+  import * as previewModule from "/assets/mfd/local-preview.js";
   import { runFrontendContracts } from "/__preview__/contracts/core.js";
   import { runDualModeContracts } from "/__preview__/contracts/dual.js";
   import { runMfdContracts } from "/__preview__/contracts/mfd.js";
   import { runWidgetContracts } from "/__preview__/contracts/widgets.js";
+  import { runDesignerContracts } from "/__preview__/contracts/designer.js";
   const output = document.querySelector("#results");
   try {
     const core = await runFrontendContracts({ api, actions, preferences, feedback, utils });
     const dual = await runDualModeContracts({ navigation, shell, deck, mfd });
     const persistence = await runMfdContracts({ navigation, mfd, layout });
     const widgets = await runWidgetContracts({ registry, host, renderer, session, manual, ui, client, api, actions, mfd, deck, navigation, layout });
-    output.textContent = `${core.passed + dual.passed + persistence.passed + widgets.passed} PASSED / 0 FAILED\n\n` + [...core.cases, ...dual.cases, ...persistence.cases, ...widgets.cases].map((name) => "PASS — " + name).join("\n");
+    const design = await runDesignerContracts({ draftModule, designer, previewModule, designerClient, registry, mfd, navigation });
+    output.textContent = `${core.passed + dual.passed + persistence.passed + widgets.passed + design.passed} PASSED / 0 FAILED\n\n` + [...core.cases, ...dual.cases, ...persistence.cases, ...widgets.cases, ...design.cases].map((name) => "PASS — " + name).join("\n");
     output.dataset.result = "passed";
   } catch (error) {
     output.textContent = "FAILED — " + error.message;

@@ -16,7 +16,7 @@ export const manualDataDisplay = Object.freeze({
   validate(config) { if (!config?.label || !Number.isInteger(config.precision) || config.precision < 0 || config.precision > 6) throw new Error("Valor manual inválido."); },
   mount({ root, widget, ui, alive, session, confirm }) {
     const config = widget.config;
-    ui.header(config.label, "Entrada manual // No es telemetría del juego");
+    ui.header(config.label, `${config.description ? `${config.description} · ` : ""}Entrada manual // No es telemetría del juego`);
     const form = ui.node("form", "mfd-manual-form"), label = ui.node("label", "", config.unit ? `Valor (${config.unit})` : "Valor");
     const input = ui.node("input"); input.type = "text"; input.inputMode = "decimal";
     input.maxLength = 40; input.autocomplete = "off"; input.setAttribute("aria-label", config.label);

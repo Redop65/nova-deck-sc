@@ -31,7 +31,10 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
       root.hidden = !widgets.length; if (empty) empty.hidden = Boolean(widgets.length);
       for (const widget of widgets) {
         const card = document.createElement("article"); card.className = "mfd-widget";
-        card.dataset.widgetId = widget.id; root.append(card); cards.set(widget.id, card);
+        card.dataset.widgetId = widget.id;
+        card.dataset.accent = widget.visual?.accent || "theme";
+        card.dataset.presentation = widget.visual?.presentation || "standard";
+        root.append(card); cards.set(widget.id, card);
         const ui = createWidgetUi({ document, root: card, alive });
         resources.push({ dispose: () => ui.dispose() });
         try {

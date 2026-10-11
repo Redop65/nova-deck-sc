@@ -15,7 +15,7 @@ Panel táctil local, estilo Stream Deck, para ejecutar atajos de teclado de Star
 - Mensajes visibles de éxito y error.
 - Integración opcional con OBS Studio mediante OBS WebSocket 5.
 
-## DECK / MFD (Fase 4)
+## DECK / MFD (Fase 5)
 
 El selector **DECK | MFD**, debajo de la cabecera, cambia de entorno sin recargar la aplicación ni reiniciar el servidor. También permanece visible en modo cabina.
 
@@ -27,7 +27,7 @@ El selector **DECK | MFD**, debajo de la cabecera, cambia de entorno sin recarga
 - Las preferencias anteriores de perfil, prueba, cabina y tema siguen siendo compatibles. Los borradores no se guardan al recargar/cerrar el navegador; cambia de modo sin recargar para conservarlos.
 - Si falla el módulo visual MFD, se vuelve a DECK. Si falla su archivo de configuración o una consulta, el mensaje queda dentro de MFD: puedes usar **RELOAD MFD** o volver a DECK. No se sobrescribe automáticamente un archivo dañado.
 
-No hay migración de `buttons.json` ni editor MFD. Hay persistencia versionada de pantallas, layouts y datos manuales, sin cálculos ni telemetría. Tampoco se agregó estado de conexión en vivo; el indicador y la consulta AFK existentes no son telemetría de Star Citizen.
+No hay migración de `buttons.json`. MFD incluye un editor visual independiente y persistencia de pantallas, layouts y datos manuales, sin cálculos ni telemetría. Tampoco se agregó estado de conexión en vivo; el indicador y la consulta AFK existentes no son telemetría de Star Citizen.
 
 ### Configuración MFD y layouts
 
@@ -37,7 +37,7 @@ Cada pantalla puede tener variantes independientes: `phone-portrait`, `phone-lan
 
 `config/mfd-data.json` contiene registros con valor, procedencia (`manual`, `calculated`, `observed`, `simulated`, `unavailable`), unidades y fecha ISO 8601 con zona horaria. Un dato no disponible debe tener valor `null`. Los widgets solo escriben datos **manuales**, no información ficticia del juego. El archivo local está excluido de Git; el ejemplo vacío está en `config/mfd-data.example.json`. Si falta, se lee vacío sin crearlo; el primer guardado válido lo crea.
 
-Por ahora se administran estos documentos mediante JSON/API, **sin editor MFD**. Para guardar por API, lee primero `/api/mfd/revision`, conserva el `ETag` y envíalo en `If-Match`. En un documento completo también conserva su revisión numérica actual: el servidor la incrementa. Ante `412`, no reintentes automáticamente: compara tu borrador con el archivo nuevo. Las revisiones opacas incluyen los cuatro documentos; editar MFD puede invalidar un borrador DECK, sin cambiar las acciones.
+Puedes administrarlos con **MFD → DESIGN MFD**, o conservar el uso de JSON/API. Para guardar por API, lee primero `/api/mfd/revision`, conserva el `ETag` y envíalo en `If-Match`. En un documento completo también conserva su revisión numérica actual: el servidor la incrementa. Ante `412`, no reintentes automáticamente: compara tu borrador con el archivo nuevo. Las revisiones opacas incluyen los cuatro documentos; editar MFD puede invalidar un borrador DECK, sin cambiar las acciones.
 
 El backup descargable versión 2 incluye MFD y sus versiones de esquema cuando existen. No incluye password OBS ni archivos privados de recuperación. Backups versión 1 y `buttons.json` antiguos siguen importándose: **no reemplazan documentos MFD ausentes en el backup**. Antes de importar se validan los documentos y se crea una copia local; una importación fallida restaura todos los archivos involucrados. La importación completa conserva referencias contra los perfiles entrantes.
 
@@ -65,7 +65,29 @@ Demo de los tres widgets, tres perfiles y dos pantallas, sin tocar configuració
 
 Abre `http://127.0.0.1:18765`, selecciona MFD. Siempre TEST y archivos TEMP; sin teclas ni OBS reales. No se incluye una opción live en preview. `examples/mfd-widgets.json` contiene definiciones/layouts editables; la demo usa referencias válidas de los fixtures. Para uso normal futuro, respalda y revisa tus IDs antes de incorporar definiciones por API al documento existente: **no copies la demo sobre configuraciones personales**.
 
-Consulta [contratos, ejemplos, arquitectura y endpoints de Fase 4](docs/phase-4-architecture.md), [informe y propuesta de Fase 5](docs/phase-4-results.md) y [checklist de pruebas físicas](docs/phase-4-testing.md). Fase 5/editor MFD no implementado.
+Consulta [contratos, ejemplos, arquitectura y endpoints de Fase 4](docs/phase-4-architecture.md), [informe histórico](docs/phase-4-results.md) y [checklist de widgets](docs/phase-4-testing.md).
+
+### MFD Visual Designer — Fase 5
+
+1. Entra en **MFD → DESIGN MFD**. El editor DECK no cambia.
+2. Selecciona perfil, pantalla y variante. Puedes crear, renombrar, duplicar, ordenar o eliminar pantallas y elegir la pantalla inicial de ese perfil. La última pantalla válida visitada en ese dispositivo tiene prioridad al volver.
+3. Usa **+ AGREGAR** en Action Group, Operations Checklist o Manual Data Display. Selecciona la tarjeta para editar nombre, descripción, tipo y presentación. Action Group referencia botones del mismo perfil DECK; permite búsqueda y muestra referencias deshabilitadas/inexistentes. No duplica comandos.
+4. Para checklist, agrega/ordena pasos sin cambiar sus IDs al editar textos. Para valores manuales, configura unidad, precisión y límites; no son telemetría.
+5. Edita cada una de las cinco variantes por separado. Usa X/Y/Ancho/Alto, flechas y **ANCHO/ALTO ±** en celular; en escritorio también puedes arrastrar las asas **MOVER/TAMAÑO**. Se rechazan superposiciones, coordenadas fuera de grilla y tamaños inferiores al mínimo. **UBICACIÓN SEGURA** repara solo la variante seleccionada, conservando posiciones válidas y ampliando filas si hace falta.
+6. **VISTA PREVIA** reutiliza los widgets, pero todos los comandos y valores quedan exclusivamente en memoria. Sus botones GUARDAR no escriben datos operacionales ni envían solicitudes de ejecución. Cambiar de modo no detiene un AFK ya activo: utiliza los controles de parada existentes en DECK.
+7. **GUARDAR DISEÑO** valida el perfil completo y guarda en una sola operación con backup previo. No hay autosave. **DESCARTAR** restaura la base cargada; **RECUPERAR GUARDADO** descarta explícitamente el borrador y obtiene la versión actual del servidor. Cerrar el editor/cambiar a DECK conserva el borrador en esa sesión; recargar o cerrar el navegador lo pierde.
+
+Ante un conflicto `412`, el borrador no se sobrescribe ni se reintenta. **REVISAR ACTUAL** muestra el perfil actual del servidor en solo lectura, sin sustituir el borrador ni renovar su revisión. Compara antes de **RECUPERAR GUARDADO** y reaplica conscientemente tus cambios. No hay fusión automática. Guardar datos desde otro dispositivo o desde un widget también invalida revisiones antiguas.
+
+Duplicar copia definiciones con IDs nuevos, **no** copia valores ni progreso. Eliminar widgets/pantallas/pasos, cambiar tipo o introducir una unidad/límites incompatibles requiere revisar y confirmar los registros afectados al guardar. Se conserva el original en `mfd-data.json → archives`, con definición y procedencia, además de un backup completo previo. Un cambio válido de texto o reordenamiento mantiene el progreso por ID; pasos nuevos comienzan sin confirmar.
+
+Para recuperar, utiliza el backup v2 indicado al guardar, desde `config/backups/`, mediante la importación existente en DECK. Es una restauración **completa**, no una fusión de un widget: respalda antes el estado actual. Los archivos históricos no se cargan como datos activos ni hay todavía un botón para restaurar un archivo individual. Los backups privados pueden contener password OBS; no los publiques ni los compartas sin revisar.
+
+Los campos nuevos `initialScreenId`, `widget.visual`, descripción manual y `archives` son opcionales al leer configuraciones anteriores. No se modifica ningún archivo por abrir el editor. Se conservan esquema 1 y envelope de backup v2; código anterior a Fase 5 puede rechazar estos campos al hacer downgrade. Para volver a una versión anterior, conserva también una copia original de tus JSON previa al primer guardado de Fase 5.
+
+El canvas y la vista previa pueden desplazarse internamente para mantener controles legibles. No se escala automáticamente una pantalla grande hasta volverla ilegible. Límites: 100 pantallas/perfil, 100 widgets/pantalla, 120 columnas/filas, 1000 registros archivados y 2 MB/documento; no se purgan respaldos ni archivos históricos automáticamente.
+
+Detalles en [arquitectura y API del diseñador](docs/phase-5-architecture.md), [resultados, capturas y riesgos](docs/phase-5-results.md), [checklist reproducible](docs/phase-5-testing.md) y [propuesta Fase 6, no implementada](docs/phase-6-proposal.md).
 
 ### Validación segura de desarrollo
 
@@ -78,7 +100,7 @@ Para probar cambios sin utilizar tus configuraciones ni enviar teclas/OBS reales
 
 El primer comando termina antes de iniciar el segundo. Abre `http://127.0.0.1:18765` para el preview y `http://127.0.0.1:18765/__preview__/contracts` para los contratos JavaScript automatizados. Este servidor separado utiliza JSON sintéticos en TEMP, bloqueo obligatorio de prueba y barreras de teclado, OBS y red saliente. Las rutas de contratos no existen en el servidor normal. Detén el preview con Ctrl+C; no es un reemplazo de `start.bat`.
 
-El [checklist de Fase 4](docs/phase-4-testing.md) explica la demo segura desde celular y distingue lo automatizado de lo pendiente en navegador/equipos físicos. El runner actual tiene 106 contratos JS; los documentos de fases anteriores conservan resultados históricos.
+El [checklist de Fase 5](docs/phase-5-testing.md) explica la demo segura desde celular y distingue lo automatizado de lo pendiente en equipos físicos. El runner actual tiene 155 contratos JS; los documentos de fases anteriores conservan resultados históricos.
 
 ## Requisitos de Windows
 

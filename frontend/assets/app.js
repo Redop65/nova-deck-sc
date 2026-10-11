@@ -8,6 +8,7 @@ import { createDeckView } from "./views/deck.js";
 import { createModeShell } from "./shell/controller.js";
 import { chooseMfdLayout } from "./core/mfd-layout.js";
 import { createMfdClient } from "./core/mfd-client.js";
+import { createDesignerClient } from "./core/designer-client.js";
 
 const state = {
   profiles: [], activeProfile: "default", pages: [], activePage: null,
@@ -69,6 +70,11 @@ const shell = createModeShell({
   loadMfd: async (onError) => {
     const { createMfdView } = await import("./views/mfd.js");
     const { createWidgetHost } = await import("./mfd/host.js");
+    const { createMfdDesigner } = await import("./mfd/designer.js");
+    let mfdView;
+    const designer = createMfdDesigner({ root: document.querySelector("#mfd-designer"), document,
+      client: createDesignerClient({ requestJson }), getProfiles: () => state.profiles,
+      confirm: (message) => window.confirm(message), onClose: () => { void mfdView?.resumeRuntime(); } });
     widgetHost = createWidgetHost({
       root: document.querySelector("#mfd-widget-grid"), empty: document.querySelector("#mfd-empty"),
       summary: document.querySelector("#mfd-widget-summary"), document, ...mfdClient,
@@ -78,7 +84,7 @@ const shell = createModeShell({
       confirm: (message) => window.confirm(message),
       getWidth: () => document.querySelector("#mfd-widget-grid").clientWidth || 1,
     });
-    return createMfdView({
+    mfdView = createMfdView({
       root: document.querySelector("#mfd-view"), profileSelect: document.querySelector("#mfd-profile-select"),
       screenSelect: document.querySelector("#mfd-screen-select"), heading: document.querySelector("#mfd-screen-title"),
       profileName: document.querySelector("#mfd-profile-name"), navigation, getProfiles: () => state.profiles,
@@ -90,7 +96,9 @@ const shell = createModeShell({
       getViewport: () => ({ width: window.visualViewport?.width || window.innerWidth, height: window.visualViewport?.height || window.innerHeight }),
       subscribeResize: (callback) => { window.addEventListener("resize", callback); window.visualViewport?.addEventListener("resize", callback); },
       widgetHost,
+      designer, designOpen: document.querySelector("#mfd-design-open"), runtimeRoot: document.querySelector("#mfd-runtime-view"),
     });
+    return mfdView;
   },
 });
 

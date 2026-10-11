@@ -44,6 +44,11 @@ class Layout(StrictModel):
         return self
 
 
+class WidgetVisual(StrictModel):
+    accent: Literal["theme", "cyan", "amber"] = "theme"
+    presentation: Literal["standard", "compact", "large"] = "standard"
+
+
 class WidgetReference(StrictModel):
     id: Identifier
     kind: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,63}$")]
@@ -51,6 +56,7 @@ class WidgetReference(StrictModel):
     # allowed to invalidate neighbouring widgets. JSON never supplies code.
     version: Any = 1
     config: Any = Field(default_factory=dict)
+    visual: WidgetVisual = Field(default_factory=WidgetVisual)
 
 
 class Visual(StrictModel):
@@ -82,10 +88,13 @@ class Screen(StrictModel):
 class Profile(StrictModel):
     id: Identifier
     screens: list[Screen] = Field(default_factory=list, max_length=100)
+    initialScreenId: Identifier | None = None
 
     @model_validator(mode="after")
     def screens_unique(self):
         unique([screen.id for screen in self.screens], "pantalla en perfil")
+        if self.initialScreenId is not None and self.initialScreenId not in {screen.id for screen in self.screens}:
+            raise ValueError("La pantalla inicial no existe en este perfil")
         return self
 
 
@@ -142,10 +151,26 @@ class Datum(StrictModel):
         return self
 
 
+class ArchivedDatum(StrictModel):
+    id: Identifier
+    record: Datum
+    screen: Screen | None = None
+    createdAt: str
+    reason: str = Field(min_length=1, max_length=500)
+
+    @field_validator("createdAt")
+    @classmethod
+    def timestamp(cls, value):
+        return Datum.timestamp(value)
+
+
 class MfdData(StrictModel):
     schemaVersion: Literal[1]
     revision: Count
     records: list[Datum] = Field(default_factory=list, max_length=1000)
+    # Historical records intentionally may reference deleted screens/widgets.
+    # They remain JSON-only and are never loaded as live operational data.
+    archives: list[ArchivedDatum] = Field(default_factory=list, max_length=1000)
 
     @field_validator("schemaVersion", mode="before")
     @classmethod
@@ -155,6 +180,7 @@ class MfdData(StrictModel):
     @model_validator(mode="after")
     def record_ids(self):
         unique([record.id for record in self.records], "dato operacional")
+        unique([archive.id for archive in self.archives], "archivo operacional")
         return self
 
 

@@ -11,6 +11,7 @@ from app.backup import BackupError
 from app.mfd.models import DocumentError
 from app.mfd.service import MfdService
 from app.mfd.runtime import WidgetRuntime
+from app.mfd.designer import DesignerService, ConfirmationRequired
 
 LIMIT = 2 * 1024 * 1024
 LOGGER = logging.getLogger("nova_deck")
@@ -43,6 +44,8 @@ def install_mfd_api(app):
     app.state.mfd = service
     runtime = WidgetRuntime(service)
     app.state.widgets = runtime
+    designer = DesignerService(service, runtime)
+    app.state.designer = designer
     router = APIRouter(prefix="/api/mfd", tags=["MFD configuration"])
 
     @app.exception_handler(DocumentError)
@@ -106,7 +109,7 @@ def install_mfd_api(app):
                 raise HTTPException(404, "Perfil DECK no encontrado")
             data, status = service.read("mfd")
             selected = next((profile for profile in data["profiles"] if profile["id"] == profile_id), {"screens": []})
-            return respond(response, {"ok": True, "profileId": profile_id, "screens": selected["screens"], "status": status, "documentRevision": data["revision"]})
+            return respond(response, {"ok": True, "profileId": profile_id, "screens": selected["screens"], "initialScreenId": selected.get("initialScreenId"), "status": status, "documentRevision": data["revision"]})
 
     @router.get("/profiles/{profile_id}/screens/{screen_id}")
     def screen(profile_id: str, screen_id: str, response: Response):
@@ -160,6 +163,30 @@ def install_mfd_api(app):
             return widget_response(response, result)
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
+        except BackupError as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    @router.get("/designer/profiles/{profile_id}")
+    def read_design(profile_id: str, response: Response):
+        try:
+            return widget_response(response, designer.snapshot(profile_id))
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
+    @router.post("/designer/profiles/{profile_id}/validate")
+    async def validate_design(profile_id: str, request: Request, response: Response):
+        payload = await local_document(request)
+        result = await asyncio.to_thread(designer.plan, profile_id, payload, request.headers.get("If-Match"))
+        return widget_response(response, result)
+
+    @router.put("/designer/profiles/{profile_id}")
+    async def save_design(profile_id: str, request: Request, response: Response):
+        payload = await local_document(request)
+        try:
+            result = await asyncio.to_thread(designer.save, profile_id, payload, request.headers.get("If-Match"))
+            return widget_response(response, result)
+        except ConfirmationRequired as exc:
+            raise HTTPException(409, str(exc)) from exc
         except BackupError as exc:
             raise HTTPException(503, str(exc)) from exc
 

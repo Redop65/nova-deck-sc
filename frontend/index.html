@@ -19,6 +19,7 @@
   <!-- PHASE 2 ADDITION START -->
   <link rel="stylesheet" href="/assets/dual-mode.css?v=2-dual-mode">
   <link rel="stylesheet" href="/assets/mfd-widgets.css?v=4-widget-engine">
+  <link rel="stylesheet" href="/assets/mfd-designer.css?v=5-visual-designer">
   <!-- PHASE 2 ADDITION END -->
 </head>
 <body>
@@ -197,6 +198,9 @@
     </section>
   <!-- PHASE 2 ADDITION START -->
     <section id="mfd-view" class="mfd-view" aria-label="MFD Mode" hidden>
+      <div class="mfd-design-entry"><button id="mfd-design-open" class="mfd-widget-control" type="button">DESIGN MFD</button></div>
+      <section id="mfd-designer" class="mfd-designer" aria-label="MFD Visual Designer" hidden></section>
+      <div id="mfd-runtime-view">
       <header class="mfd-header">
         <div>
           <small class="mfd-kicker">MFD MODE // AUXILIARY WORKSPACE</small>
@@ -229,6 +233,7 @@
           <small id="mfd-layout-status"></small>
         </div>
       </section>
+      </div>
     </section>
   <!-- PHASE 2 ADDITION END -->
   </main>
