@@ -47,8 +47,11 @@ export async function runWidgetContracts({ registry, host, renderer, session, ma
     });
     return { root, empty, summary, executions, writes, reads, engine, mount: () => engine.mount({ profileId: "default", screenId: "overview", layoutVariant: "desktop" }) };
   }
-  await test("explicit registry metadata declares only three code types", () => {
-    const types = registry.createWidgetRegistry().catalogue(); equal(types.map((item) => item.kind), ["action-group", "operations-checklist", "manual-data-display"]);
+  await test("registry declares three operational types, six instruments and read-only warnings", () => {
+    const types = registry.createWidgetRegistry().catalogue();
+    equal(types.map((item) => item.kind), ["action-group", "operations-checklist", "manual-data-display",
+      "telemetry-flight", "telemetry-ship", "telemetry-engineering", "telemetry-quantum", "telemetry-pilot", "telemetry-diagnostics", "master-warning"]);
+    assert(types.slice(3).every(t => t.dataSource === "telemetry" && t.capabilities.join() === "read-telemetry"));
     assert(types.every((item) => item.version === 1 && item.minimum.width >= 240 && item.capabilities.length && item.dataSource));
   });
   await test("duplicate registration and unknown versions cannot load code", async () => {

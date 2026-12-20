@@ -42,6 +42,39 @@ body[data-app-mode="mfd"] main { padding-bottom: calc(24px + var(--safe-bottom))
   font-size: 11px; line-height: 1.6; color: var(--muted);
 }
 .mfd-notice strong { color: #d7b777; font: 10px var(--font-display); letter-spacing: .12em; }
+.mfd-telemetry {
+  margin-top: 12px; border: 1px solid var(--line); background: var(--panel);
+  --feed-accent: var(--cyan); font: 11px/1.4 var(--font-ui); color: var(--text);
+}
+.mfd-telemetry[data-source="DEMO"] { --feed-accent: #e9bc75; }
+.mfd-feed-header {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px;
+  padding: 8px 12px; border-left: 2px solid var(--feed-accent);
+}
+.mfd-feed-header strong, .mfd-feed-header small, .mfd-telemetry dt {
+  font: 10px/1.5 var(--font-display); letter-spacing: .08em; text-transform: uppercase;
+}
+.mfd-feed-header span { color: var(--feed-accent); }
+.mfd-feed-header .mfd-detected-ship {
+  font-weight: 600; color: var(--text); overflow-wrap: anywhere;
+}
+.mfd-feed-header small { margin-left: auto; }
+.mfd-telemetry dl {
+  margin: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1px; border-top: 1px solid var(--line); background: var(--line);
+}
+.mfd-telemetry dl > div { min-width: 0; background: var(--theme-surface); padding: 9px 12px; }
+.mfd-telemetry dt { color: var(--text); opacity: .8; }
+.mfd-telemetry dd {
+  margin: 3px 0 0; font-size: clamp(14px, 1.6vw, 18px); font-variant-numeric: tabular-nums;
+  color: var(--feed-accent); overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .mfd-telemetry dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mfd-telemetry dl > div { padding: 6px 8px; }
+  .mfd-telemetry dt { font-size: 9px; }
+  .mfd-feed-header { gap: 3px 9px; }
+}
 .mfd-workspace {
   min-height: clamp(230px, 48dvh, 540px); margin-top: 16px; border: 1px solid var(--line);
   display: grid; place-items: center; padding: clamp(24px, 5vw, 64px);

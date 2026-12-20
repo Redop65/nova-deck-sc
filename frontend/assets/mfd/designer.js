@@ -1,6 +1,7 @@
 import { createDesignerDraft, designerVariants } from "./designer-draft.js";
 import { createLayoutRenderer } from "./layout-renderer.js";
 import { createWidgetHost } from "./host.js";
+import { thresholds, priorities } from "./warning-engine.js";
 import { createLocalPreview } from "./local-preview.js";
 
 const variantLabels = Object.freeze({ "phone-portrait": "Phone Portrait", "phone-landscape": "Phone Landscape", "tablet-portrait": "Tablet Portrait", "tablet-landscape": "Tablet Landscape", desktop: "Desktop" });
@@ -101,6 +102,8 @@ export function createMfdDesigner({ root, document, client, getProfiles, confirm
   function library(parent) {
     parent.append(node("h2", "WIDGET LIBRARY"));
     for (const type of draft.types) {
+      if (type.kind === "telemetry-flight") parent.append(node("h2", "TELEMETRÍA // 7B"));
+      if (type.kind === "master-warning") parent.append(node("h2", "ALERTAS"));
       const tile = node("section", "", "mfd-design-library-item");
       tile.append(node("strong", `${type.icon} ${type.name}`), node("p", type.description), node("small", `${type.recommended.width} × ${type.recommended.height} · mínimo ${type.minimum.columns} × ${type.minimum.rows}`));
       const add = button("+ AGREGAR", () => mutate(() => { widgetId = draft.addWidget(screenId, type.kind); }), tile);
@@ -160,6 +163,15 @@ export function createMfdDesigner({ root, document, client, getProfiles, confirm
         if (Array.isArray(c.steps) && c.steps.every((s) => s && typeof s.id === "string" && typeof s.label === "string")) checklistProperties(parent, w);
         else parent.append(node("p", "Pasos mal formados. Elimina y recrea este widget; se protegerán los datos originales al guardar."));
       }
+      if (w.kind === "master-warning") {
+        field(parent, "Prioridad por nave", c.priority ?? "auto", value => { c.priority = value; },
+          { options: priorities.map(id => ({ id, name: id === "auto" ? "AUTO · Nave detectada" : id === "standard" ? "Estándar" : id.toUpperCase() })) });
+        parent.append(node("p", "A igual gravedad se priorizan los sistemas de la nave. Avisar por debajo de:", "mfd-design-hint"));
+        for (const [id, [label, limit]] of Object.entries(thresholds)) {
+          const input = field(parent, label + " (%)", c[id] ?? limit, value => { c[id] = value === "" ? null : Number(value); }, { type: "number" });
+          input.min = "1"; input.max = "100"; input.step = "1";
+        }
+      }
       if (w.kind === "manual-data-display") {
         if (draft.types.find((t) => t.kind === w.kind)?.supportedVersions?.includes(2)) field(parent, "Formato manual", c.valueType || "number", (value) => {
           if (value === (c.valueType || "number")) return;
@@ -183,7 +195,10 @@ export function createMfdDesigner({ root, document, client, getProfiles, confirm
       for (const [label, key, delta] of [["←", "x", -1], ["↑", "y", -1], ["↓", "y", 1], ["→", "x", 1], ["ANCHO −", "width", -1], ["ANCHO +", "width", 1], ["ALTO −", "height", -1], ["ALTO +", "height", 1]]) button(label, () => mutate(() => draft.geometry(screenId, w.id, variant, { x: p.x, y: p.y, width: p.width, height: p.height, [key]: p[key] + delta })), touch, `Cambiar ${key} ${delta}`);
       parent.append(geometry, touch);
     } else parent.append(node("p", "Sin posición válida: utiliza UBICACIÓN SEGURA."));
-    parent.append(node("p", "Los datos manuales y el progreso no son parte de la definición. Duplicar crea un widget vacío; cambiar textos conserva IDs.", "mfd-design-hint"));
+    const instrument = draft.types.find(t => t.kind === w.kind)?.dataSource === "telemetry";
+    parent.append(node("p", instrument
+      ? "Solo lectura. La vista previa usa datos ficticios. Se guarda el diseño, nunca las lecturas."
+      : "Los datos manuales y el progreso no son parte de la definición. Duplicar crea un widget vacío; cambiar textos conserva IDs.", "mfd-design-hint"));
     button("DUPLICAR WIDGET", () => mutate(() => { widgetId = draft.duplicateWidget(screenId, w.id); message = "Widget duplicado sin datos operacionales."; }), parent);
     button("ELIMINAR WIDGET", () => { if (confirm(`¿Eliminar este widget del borrador?${recordWarning(screenId, w.id)}`)) mutate(() => { draft.deleteWidget(screenId, w.id); widgetId = null; }); }, parent);
   }

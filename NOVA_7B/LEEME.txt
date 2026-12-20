@@ -1,0 +1,89 @@
+NOVA DECK  /  CABINA 7B                                      1.0
+Seis instrumentos locales para Star Citizen 5.0
+Proyecto gratuito e independiente, sin respaldo ni soporte de RSI o CIG.
+
+INICIO
+
+Requiere Windows con NOVA_7A funcionando. La carpeta NOVA_7B va al mismo
+nivel que app, config y NOVA_7A. Usa el entorno Python de 7A y su cliente
+de lectura. No hace falta que el panel 7A esté abierto. Si falta su entorno
+.venv, ejecuta primero DEMO.bat de 7A y ciérralo con Ctrl+C.
+Revisa RSI-LICENSE.txt antes de utilizar el módulo.
+
+1. Abre DEMO.bat dentro de NOVA_7B. El selector cambia entre vuelo, viaje
+   Quantum, a pie, en hangar y daño con alerta. Todo es ficticio. El cambio
+   se aplica a las pestañas de esa sesión de simulación. Para probar
+   Navegación, elige Viaje Quantum. Para ver las alarmas, elige Ingeniería
+   y luego Daño y alerta. La demo usa un servidor gRPC local de prueba.
+2. En vista doble, pulsa el encabezado de uno de los MFD y luego elige un
+   instrumento en la fila inferior. Si ya está visible, se selecciona ese
+   panel. En vista individual se conserva el instrumento seleccionado.
+   También puedes usar las flechas izquierda y derecha y las teclas 1 a 6
+   con el foco en la cabina. Usa F11 o el botón de pantalla completa.
+3. Para terminar, presiona Ctrl+C en la consola y cierra la pestaña.
+   VERIFICAR.bat ejecuta las pruebas locales de 7B sin necesitar el juego.
+4. Para usar Star Citizen en el mismo PC, deja Local Services Access en
+   Local Only, Game Telemetry en Yes y Game Telemetry Actions en No.
+   Game Telemetry Debug Info es opcional para rendimiento. Cierra el lector
+   7A si estaba abierto y abre CONECTAR.bat en NOVA_7B. Escribe solo la
+   Game Telemetry Passphrase en la consola y presiona Enter. La entrada
+   es invisible. Nunca uses la contraseña de tu cuenta RSI.
+5. Comprueba JUEGO y Conectado. Compara las luces y el tren con tu HUD.
+   Para comprobar los instrumentos a pie selecciona Piloto. Si se detiene
+   la secuencia durante tres segundos, se descartan las lecturas antiguas.
+   Con una frase rechazada, cierra el programa y vuelve a abrir CONECTAR.bat
+   con la frase vigente. Si falta el panel, usa el enlace de esa consola.
+
+LOS SEIS MFD
+
+1  Vuelo         Velocidad, rumbo, radar, altitud, ascenso, G, tren y boost.
+2  Nave          Escudos, integridad, combustible, puertas, seguro y modo.
+3  Ingeniería    Alimentación de sistemas y avisos que entrega la nave.
+4  Navegación    Ubicación y datos del viaje Quantum cuando se informan.
+5  Piloto        Signos vitales, entorno, jurisdicción y armisticio.
+6  Diagnóstico   Frecuencia, latencia, FPS, tiempos, memoria y catálogo.
+
+Los guiones indican datos ausentes. Un cero es una lectura. Las barras
+vacías se interpretan junto con su valor numérico. La silueta de nave es
+esquemática. Puede haber una burbuja, dos caras o cuatro. En el dibujo la
+proa apunta hacia arriba. El avance del salto se calcula desde la primera
+distancia observada en ese trayecto. Si entras a mitad del viaje parte
+desde ahí. El tiempo restante proviene del juego. El número de acciones
+declaradas no indica cuántas están disponibles para el asiento actual.
+
+DECK ORIGINAL
+
+La cabina es un complemento independiente. No cambia el diseñador, los
+perfiles, los atajos ni los archivos de 6A o 7A. Para ver el DECK original
+inicia NOVA por separado, preferiblemente con start-test.bat, y pulsa
+DECK en 7B. Busca /api/status en http://127.0.0.1:8765/ y comprueba que
+responda con la estructura conocida. El DECK conserva sus propios permisos
+y sus botones pueden enviar entradas reales si se ejecuta en modo normal,
+incluso durante la demo. Comprueba su modo antes de usarlo. Si el navegador
+bloquea la vista integrada, usa Abrir en otra ventana. Si tu versión usa
+otro puerto o una respuesta distinta, abre NOVA por separado como siempre.
+La cabina no transmite lecturas ni credenciales al DECK. Para detener el
+DECK original debes cerrar su propio servidor.
+
+PRIVACIDAD Y RETIRO
+
+Los MFD solo leen telemetría y consultan el catálogo de acciones. Nunca
+ejecutan acciones del juego ni pulsan teclas. El cliente heredado compara
+en memoria nombres e identificadores de config/buttons.json, sin enviar
+los nombres de perfiles al panel. Solo se usa 127.0.0.1 en este PC. No se
+habilita acceso desde la red. El cliente de 7A usa gRPC local en 2942.
+La pantalla recibe un resumen cinco veces por segundo en un puerto local
+temporal. No se guardan lecturas en disco ni se suben a servicios externos.
+La frase se usa en memoria en el cliente. El navegador recibe un token
+distinto para la sesión de la pestaña. Puede conservar su historial usual.
+No compartas el enlace privado ni la consola. Si copiaste la frase, borra
+el portapapeles y su historial. Si quedó expuesta, regénérala en el juego.
+Cierra la consola y la pestaña para terminar la sesión. Para desinstalar,
+elimina únicamente NOVA_7B. Puedes desactivar Game Telemetry en el juego.
+Soporte y privacidad de esta entrega privada en este chat de NOVA. Indica
+versión y síntoma sin claves ni identificadores. Reporta incidentes del
+juego en privado a https://support.robertsspaceindustries.com/
+
+7B añade interfaz, simulación, selección de campos y pruebas. Usa sin
+modificar los esquemas de Cloud Imperium Games incluidos en 7A. Consulta
+las referencias de LEEME.txt de 7A y la licencia incluida en esta carpeta.

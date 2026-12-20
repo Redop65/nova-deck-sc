@@ -5,6 +5,10 @@ export function createMfdClient({ requestJson }) {
   }
   function dataPath(scope) { return `${screenPath(scope)}/widgets/${encodeURIComponent(scope.widgetId)}/data`; }
   return {
+    readTelemetry(signal, kinds = []) {
+      const query = kinds.map(kind => "instrument=" + encodeURIComponent(kind)).join("&");
+      return requestJson("/api/mfd/telemetry" + (query ? "?" + query : ""), { signal, cache: "no-store", mode: "same-origin" });
+    },
     loadRuntime: (scope) => requestJson(`${screenPath(scope)}/runtime`),
     readData: (scope) => requestJson(dataPath(scope)),
     writeData(scope, payload, revision) {

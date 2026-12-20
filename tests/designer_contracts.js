@@ -69,10 +69,21 @@ export async function runDesignerContracts({ draftModule, designer, previewModul
   await test("discard restores entire base profile without transport", () => {
     const { d, result } = getDraft(); d.createScreen(); assert(d.dirty); d.discard(); equal(d.profile, result.profile); assert(!d.dirty);
   });
-  for (const kind of ["action-group", "operations-checklist", "manual-data-display"]) await test(`add ${kind} places all variants safely`, () => {
+  for (const {kind} of types) await test(`add ${kind} places all variants safely`, () => {
     const d = draftModule.createDesignerDraft(empty()), sid = d.createScreen(), wid = d.addWidget(sid, kind);
     for (const variant of draftModule.designerVariants) { const g = d.screen(sid).layouts[variant]; assert(g.items.length === 1 && g.items[0].widgetId === wid); }
     assert(d.widget(sid, wid).version === 1);
+    if (kind.startsWith("telemetry-")) {
+      const original = JSON.stringify(d.screen(sid).layouts["phone-portrait"]);
+      d.geometry(sid, wid, "desktop", { x: 1, y: 1, width: 5, height: 6 });
+      equal(JSON.stringify(d.screen(sid).layouts["phone-portrait"]), original);
+      const copy = d.duplicateWidget(sid, wid);
+      assert(copy !== wid && !d.errors().length); d.deleteWidget(sid, copy);
+      const data = d.payload(); let sample;
+      previewModule.createLocalPreview(d, sid).subscribeTelemetry(kind, value => { sample = value; });
+      assert(sample.source === "PREVIEW" && Object.keys(sample.data).length > 0);
+      equal(d.payload(), data);
+    }
   });
   await test("arbitrary code type cannot enter the draft", () => rejects(() => getDraft().d.addWidget(getDraft().sid, "external-script"), "registrado"));
   await test("widget duplicate new ID without manual values/progress", () => {

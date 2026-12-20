@@ -1,0 +1,128 @@
+NOVA DECK   /   FASE 7A                                        1.0
+Diagnóstico local de telemetría para Star Citizen 5.0
+Proyecto gratuito e independiente, sin respaldo ni soporte de RSI o CIG.
+
+ANTES DE EMPEZAR
+
+El módulo recibe telemetría del jugador local y consulta el catálogo de
+acciones para comparar algunos botones de NOVA. Nunca envía acciones, pulsa
+teclas ni activa AFK. No cambia perfiles ni archivos de Star Citizen.
+No requiere el SDK instalado, cuenta adicional ni permisos de administrador.
+Revisa RSI-LICENSE.txt antes de usar o adaptar el módulo.
+
+1   INSTALAR
+
+En Windows 10 u 11 x64 usa Python 3.12 x64, recomendado. También se busca
+3.11, 3.13 y 3.14. Para la primera instalación se requiere internet.
+Extrae la carpeta NOVA_7A completa antes de abrir los lanzadores. Puedes
+dejarla junto a las carpetas de tu proyecto para comparar los botones.
+
+    nova-deck-sc
+        app
+        config
+            buttons.json
+        NOVA_7A
+            DEMO.bat
+            CONECTAR.bat
+            VERIFICAR.bat
+            nova7a
+
+Si ya existe una carpeta NOVA_7A, conserva su contenido y extrae esta
+versión en una carpeta nueva. Funciona también fuera del proyecto.
+El primer arranque crea su propio entorno .venv e instala las dependencias
+indicadas en requirements.txt. No reemplaza el entorno de NOVA.
+
+2   PROBAR SIN JUEGO
+
+Abre DEMO.bat. Se abrirá una pestaña con una Reclaimer simulada. Debe
+aparecer DEMO, aumentar la secuencia, cambiar los indicadores y alternar
+vuelo y Salvage cada 12 segundos. Los seis comandos que informa el catálogo
+de prueba son ficticios a efectos de disponibilidad. La demo usa un servidor
+gRPC de prueba en otro puerto local, sin conectarse al juego.
+VERIFICAR.bat ejecuta las pruebas de transporte, privacidad y panel.
+Cierra cada prueba mediante Ctrl+C en la consola cuando termines.
+
+3   USAR EL JUEGO
+
+En Star Citizen entra a Options > Comms, FOIP, VR & Head Tracking.
+   Local Services Access             Local Only
+   Game Telemetry                    Yes
+   Game Telemetry Actions            No
+   Game Telemetry Debug Info         Yes, opcional para rendimiento
+
+Abre CONECTAR.bat en este mismo PC. Escribe o pega en la consola la
+Game Telemetry Passphrase que muestra el juego. No verás los caracteres.
+Presiona Enter. Nunca uses la contraseña de tu cuenta RSI. Si la copiaste,
+borra el portapapeles y su historial cuando termines.
+
+Busca JUEGO y Conectado. En el menú la secuencia también puede avanzar.
+Siéntate al mando de la nave y comprueba velocidad, tren y combustible.
+Cambia las luces desde el juego. Al dejar el asiento los datos que ya no
+estén disponibles deben desaparecer. La frecuencia predeterminada ronda
+20 Hz. La pantalla recibe 5 actualizaciones por segundo.
+Apaga Game Telemetry y confirma que se limpian las lecturas. Reactívala
+para comprobar la reconexión. No necesitas habilitar acciones.
+Guiones indican falta de datos. Para salir presiona Ctrl+C en la consola.
+
+4   DIAGNÓSTICO
+
+Sin conexión         Revisa Game Telemetry y el cliente en el mismo PC.
+                     No abras puertos al exterior. Se reintenta con pausas
+                     de 1 a 15 segundos.
+Clave rechazada      Se detuvieron los reintentos. Cierra con Ctrl+C, vuelve
+                     a ejecutar CONECTAR y usa la frase vigente.
+Flujo detenido       La secuencia no avanza en 3 segundos. Si configuraste
+                     una frecuencia inusualmente lenta, usa la predeterminada.
+SDK incompatible     Verifica la versión del juego y la del SDK.
+Panel desconectado   Abre el enlace privado impreso en la consola activa.
+                     Al recargar la pestaña se pierde la sesión del panel.
+Catálogo sin datos   Puede estar restringido o no disponible. Las lecturas
+                     de vuelo funcionan independientemente del catálogo.
+Modo independiente   Es opcional. Para comparar perfiles, revisa la ubicación
+                     de la carpeta y la estructura de config/buttons.json.
+
+Esta versión no añade una pestaña a la interfaz 6A ni expone telemetría a
+la LAN. Usa un panel local independiente. La comparación de botones se basa
+en una lista parcial de IDs conocidos, incluso si un botón está deshabilitado.
+Es una sugerencia de compatibilidad, no una prueba de ejecución ni de
+disponibilidad en un asiento. La lista se lee al iniciar. No reemplaza binds.
+
+5   PRIVACIDAD, SOPORTE Y RETIRO
+
+Solo se usa 127.0.0.1. El cliente local gRPC usa el puerto 2942 sin cifrado
+y el panel usa un puerto efímero con un token aleatorio propio. No compartas
+el enlace, el contenido de la consola ni la frase de telemetría. El panel
+no recibe la frase del juego. No se escriben registros ni archivos de
+telemetría ni se envían datos a servicios externos. El navegador y el
+sistema operativo pueden conservar el historial normal de uso.
+El panel muestra datos de conexión, de vuelo, de rendimiento y nombres de
+perfiles. Cierra el programa para descartar la sesión en memoria. Si
+sospechas exposición de la frase, regénérala en el juego. Para retirar
+el módulo, cierra la consola y elimina únicamente la carpeta NOVA_7A.
+El ajuste Game Telemetry se desactiva por separado en el juego.
+Soporte y privacidad de esta entrega privada: responde en este chat de NOVA
+indicando solo estado, versión y mensaje sin identificadores o claves.
+Para reportar de forma privada incidentes que afecten al juego, usa
+https://support.robertsspaceindustries.com/
+
+6   DESARROLLO
+
+El componente reutilizable es nova7a.link.Link. run(key) ejecuta el cliente
+asíncrono y snapshot() entrega un resumen filtrado. Hay que consumirlo en el
+mismo bucle asyncio. No publiques el enlace ni la clave en el servidor LAN.
+El código no requiere acceso a NOVA para arrancar. Desde esta carpeta y en
+un entorno Python aislado con las dependencias de requirements.txt usa
+python -m nova7a para demo, python -m nova7a --live para el juego y
+python -m unittest discover -s tests -v para verificar el paquete.
+
+Referencia de NOVA consultada en main, commit 0e4e23b. Sin acceso al commit
+local de 6A. Panel y simulador propios. Los dos esquemas en
+nova7a/sc/game/telemetry/v1 son de Cloud Imperium Games, sin modificaciones
+funcionales. Se incluye el descriptor compilado nova7a/sdk.pb. Licencia y
+avisos correspondientes en RSI-LICENSE.txt. Fuente consultada en
+https://github.com/cig-oss/sc-stardeck-plugin/tree/8e7c47f9f8834e31eb4363d9aff0d7fbd1ffc78b/crates/sc-telemetry-proto/proto
+https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/
+
+Para reconstruir el descriptor, instala grpcio-tools==1.76.0 en un entorno
+de desarrollo y ejecuta desde el subdirectorio nova7a
+python -m grpc_tools.protoc -I. --include_imports --descriptor_set_out=sdk.pb sc/game/telemetry/v1/api.proto

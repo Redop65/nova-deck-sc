@@ -17,8 +17,8 @@
   <link rel="stylesheet" href="/assets/themes.css?v=1.2.3-ui-boot">
   <link rel="stylesheet" href="/assets/styles.css?v=1.2.5-compact-layout">
   <!-- PHASE 2 ADDITION START -->
-  <link rel="stylesheet" href="/assets/dual-mode.css?v=2-dual-mode">
-  <link rel="stylesheet" href="/assets/mfd-widgets.css?v=4-widget-engine">
+  <link rel="stylesheet" href="/assets/dual-mode.css?v=7c2">
+  <link rel="stylesheet" href="/assets/mfd-widgets.css?v=7c7">
   <link rel="stylesheet" href="/assets/mfd-designer.css?v=5-visual-designer">
   <!-- PHASE 2 ADDITION END -->
 </head>
@@ -209,6 +209,9 @@
           <p class="mfd-profile-name">SHIP PROFILE // <span id="mfd-profile-name">—</span></p>
         </div>
         <div class="mfd-controls">
+          <label><small>SHIP TRACKING</small><select id="mfd-follow" aria-label="Cambio de cabina por nave">
+            <option value="manual">MANUAL</option><option value="auto">AUTO</option>
+          </select></label>
           <label><small>SHIP PROFILE</small><select id="mfd-profile-select" aria-label="MFD ship profile"></select></label>
           <label><small>SCREEN</small><select id="mfd-screen-select" aria-label="MFD screen"></select></label>
           <label><small>DEVICE LAYOUT</small><select id="mfd-layout-select" aria-label="MFD device layout">
@@ -219,8 +222,24 @@
         </div>
       </header>
       <aside class="mfd-notice" aria-label="Estado de desarrollo MFD">
-        <strong>EN DESARROLLO</strong><span>Widgets manuales y acciones DECK. Sin telemetría de Star Citizen. TEST MODE se selecciona en DECK.</span>
+        <strong>EN DESARROLLO</strong><span>Widgets manuales y acciones DECK. <span id="mfd-no-feed">Sin telemetría de Star Citizen. </span>TEST MODE se selecciona en DECK.</span>
       </aside>
+      <section id="mfd-telemetry" class="mfd-telemetry" aria-label="Telemetría de la sesión del PC" hidden>
+        <div class="mfd-feed-header">
+          <strong>TELEMETRÍA</strong>
+          <span role="status" data-feed-status></span>
+          <span class="mfd-detected-ship" id="mfd-detected-ship" role="status"></span>
+          <small>SOLO LECTURA</small>
+        </div>
+        <dl>
+          <div><dt>Velocidad</dt><dd data-reading="speed">—</dd></div>
+          <div><dt>Escudos</dt><dd data-reading="shields">—</dd></div>
+          <div><dt>Motores</dt><dd data-reading="engines">—</dd></div>
+          <div><dt>Quantum</dt><dd data-reading="drive">—</dd></div>
+          <div><dt>Pulso</dt><dd data-reading="pulse">—</dd></div>
+          <div><dt>FPS local</dt><dd data-reading="fps">—</dd></div>
+        </dl>
+      </section>
       <div class="mfd-config-status"><p id="mfd-status" role="status" aria-live="polite"></p><button id="mfd-retry" type="button">RELOAD MFD</button></div>
       <p id="mfd-widget-summary" class="mfd-widget-summary" role="status" aria-live="polite"></p>
       <section id="mfd-workspace" class="mfd-workspace" aria-label="Espacio de widgets MFD">
@@ -230,7 +249,7 @@
           <h2>WORKSPACE STANDBY</h2>
           <p id="mfd-description">Tu computadora auxiliar comienza aquí.</p>
           <p>Sin widgets configurados. Cambiar de pantalla o perfil no ejecuta acciones.</p>
-          <small>NO GAME DATA // NO SIMULATED TELEMETRY</small>
+          <small>WIDGETS // STANDBY</small>
           <small id="mfd-layout-status"></small>
         </div>
       </section>

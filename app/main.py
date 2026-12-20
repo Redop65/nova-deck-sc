@@ -25,11 +25,12 @@ from app.settings import load_app_settings, save_afk_range
 from app.persistence import PersistenceError, RevisionConflict, RevisionRequired
 from app.cancellation import ActionCancelled, Cancellation
 from app.services.actions import ActionError, ActionService
+from app.services.telemetry import MODES as TELEMETRY_MODES, TelemetryService, console_passphrase
 from app.services.validation import validate_action
 from app.mfd.api import install_mfd_api
+from app.version import APP_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_VERSION = "1.2.1"
 LOGGER = logging.getLogger("nova_deck")
 
 
@@ -60,6 +61,9 @@ def create_app(
     settings_path: Path | None = None,
     mfd_path: Path | None = None,
     mfd_data_path: Path | None = None,
+    *,
+    telemetry: TelemetryService | None = None,
+    telemetry_lan: bool = False,
 ) -> FastAPI:
     settings_path = settings_path or ROOT / "config" / "settings.json"
     runtime = load_app_settings(settings_path)
@@ -80,10 +84,14 @@ def create_app(
             app_instance.state.runtime = recovered
             app_instance.state.debug_mode = recovered.debug if debug_override is None else debug_override
             app_instance.state.afk.configure_range(recovered.afk_min_delay_seconds, recovered.afk_max_delay_seconds)
+        app_instance.state.telemetry.start()
         try:
             yield
         finally:
-            app_instance.state.actions.cancel(resume=False)
+            try:
+                app_instance.state.actions.cancel(resume=False)
+            finally:
+                await app_instance.state.telemetry.stop()
 
     app = FastAPI(
         title="Star Citizen Deck", version=APP_VERSION, debug=False, lifespan=lifespan
@@ -105,6 +113,8 @@ def create_app(
     app.state.force_test_mode = force_test_mode
     app.state.debug_mode = debug
     app.state.runtime = runtime
+    app.state.telemetry = telemetry if telemetry is not None else TelemetryService()
+    app.state.telemetry_lan = telemetry_lan
     # Legacy state names remain aliases to these SAME instances for DECK and
     # its regression harness. Never create an executor per mode/device.
     app.state.actions = ActionService(
@@ -412,14 +422,23 @@ if __name__ == "__main__":
     parser.add_argument("--config", type=Path, help="Ruta alternativa a buttons.json")
     parser.add_argument("--test-mode", action="store_true", help="Nunca inyectar teclas")
     parser.add_argument("--debug", action="store_true", help="Logs detallados para diagnóstico")
+    parser.add_argument("--telemetry", choices=TELEMETRY_MODES, default="off",
+                        help="Lector opcional de solo lectura: off, demo o live (solo consola local)")
+    parser.add_argument("--telemetry-lan", action="store_true",
+                        help="Compartir el resumen MFD con la red privada de confianza durante esta sesión")
     args = parser.parse_args()
     runtime = load_app_settings(ROOT / "config" / "settings.json")
     debug_enabled = args.debug or runtime.debug
+    telemetry = TelemetryService(
+        args.telemetry, passphrase=console_passphrase() if args.telemetry == "live" else None
+    )
     uvicorn.run(
         create_app(
             config_path=args.config,
             force_test_mode=args.test_mode,
             debug_override=debug_enabled,
+            telemetry=telemetry,
+            telemetry_lan=args.telemetry_lan,
         ),
         host=args.host,
         port=args.port,

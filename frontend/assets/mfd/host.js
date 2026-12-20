@@ -4,9 +4,18 @@ import { createDataSession } from "./data-session.js";
 import { createLayoutRenderer } from "./layout-renderer.js";
 
 export function createWidgetHost({ root, empty, summary, document, loadRuntime, readData, writeData, execute, executionContext,
-  confirm = () => false, getWidth, registry = createWidgetRegistry() }) {
+  confirm = () => false, getWidth, registry = createWidgetRegistry(), subscribeTelemetry }) {
   let generation = 0, active = false, widgets = [], screen = null, variant = "desktop", resources = [];
   const cards = new Map(), layout = createLayoutRenderer({ root, getWidth });
+  const sessions = new Map();
+  function sessionFor(scope, config, create) {
+    const key = JSON.stringify([scope.profileId, scope.screenId, scope.widgetId, config]);
+    if (!sessions.has(key)) {
+      if (sessions.size >= 100) sessions.delete(sessions.keys().next().value);
+      sessions.set(key, create());
+    }
+    return sessions.get(key);
+  }
   function clear() {
     ++generation; active = false;
     for (const resource of resources.splice(0)) { try { resource.dispose?.(); } catch { /* Dispose neighbours even after failure. */ } }
@@ -43,8 +52,11 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
           const scope = Object.freeze({ profileId, screenId, widgetId: widget.id });
           const definition = screen.widgets.find((entry) => entry.id === widget.id);
           const session = type.capabilities.includes("read-data") ? createDataSession({ scope, definition, datum: widget.datum, revision: result.revision, readData, writeData, alive }) : null;
-          const instance = type.mount({ root: card, widget, ui, alive, session, execute, executionContext, confirm });
-          resources.push({ dispose: () => instance?.dispose?.(), updateContext: () => {
+          const instance = type.capabilities.includes("read-telemetry")
+            ? type.mount({ root: card, widget, ui, alive, subscribeTelemetry,
+                sessionFor: create => sessionFor(scope, widget.config, create) })
+            : type.mount({ root: card, widget, ui, alive, session, execute, executionContext, confirm });
+          resources.push({ blocked: () => session?.pending || instance?.dirty, dispose: () => instance?.dispose?.(), updateContext: () => {
             try { instance?.updateContext?.(); }
             catch (error) { card.dataset.state = "error"; ui.status().set(error.message, "error"); }
           } });
@@ -60,6 +72,7 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
     }
   }
   return { mount, unmount: clear, renderLayout,
+    get busyForNavigation() { return resources.some(resource => resource.blocked?.()); },
     updateContext() { if (active) for (const resource of resources) resource.updateContext?.(); },
   };
 }

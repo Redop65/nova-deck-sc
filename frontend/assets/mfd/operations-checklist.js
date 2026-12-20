@@ -48,6 +48,6 @@ export const operationsChecklist = Object.freeze({
     });
     controls.append(saveButton, resetButton, reloadButton);
     render(session.snapshot().datum);
-    return {};
+    return { get dirty() { return dirty; } };
   },
 });

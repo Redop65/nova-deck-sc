@@ -4,7 +4,17 @@ from copy import deepcopy
 from pydantic import Field
 
 from app.mfd.models import DocumentError, Identifier, StrictModel, validate_document, unique
+from app.mfd.templates.fleet import FLEET
 from app.mfd.templates.reclaimer import TEMPLATE, reclaimer_screens
+from app.mfd.templates.reclaimer_cockpit import TEMPLATE as COCKPIT, cockpit_screens
+
+
+# Only code-owned factories; neither the catalogue nor the client supplies widgets.
+TEMPLATES = {
+    TEMPLATE["id"]: (TEMPLATE, reclaimer_screens),
+    COCKPIT["id"]: (COCKPIT, cockpit_screens),
+    **{info["id"]: (info, build) for info, build in FLEET},
+}
 
 
 class TemplateWrite(StrictModel):
@@ -30,18 +40,21 @@ class TemplateService:
             for profile in self.service.config.list_profiles():
                 design = self.designer.snapshot(profile["id"])
                 profiles.append({**profile, "actions": design["actions"]})
-            return {"ok": True, "templates": [TEMPLATE], "profiles": profiles,
+            return {"ok": True, "templates": [info for info, _ in TEMPLATES.values()], "profiles": profiles,
                     "canCreateReclaimer": not any(p["id"] == "reclaimer" or p["name"].casefold() in {"reclaimer", "aegis reclaimer"} for p in profiles),
                     "revision": self.service.store.revision()}
 
-    def _prepare(self, payload):
+    def _prepare(self, payload, template_id):
+        info, build_screens = TEMPLATES[template_id]
         try:
             change = TemplateWrite.model_validate(payload)
             unique(change.actionIds, "acción de plantilla")
         except ValueError as exc:
             raise DocumentError(f"Plantilla inválida: {exc}") from exc
-        if change.templateVersion != TEMPLATE["version"]:
+        if change.templateVersion != info["version"]:
             raise DocumentError("Versión de plantilla no soportada; vuelve a previsualizar.")
+        if change.createProfile and template_id != TEMPLATE["id"]:
+            raise DocumentError("La cabina solo agrega pantallas MFD a un perfil existente.")
         ids = self.service.profile_ids()
         if change.sourceProfileId not in ids:
             raise DocumentError("Perfil origen no encontrado")
@@ -66,9 +79,9 @@ class TemplateService:
         if profile is None:
             profile = {"id": change.targetProfileId, "screens": [], "initialScreenId": None}
             document["profiles"].append(profile)
-        if len(profile["screens"]) > 97:
-            raise DocumentError("No caben tres pantallas: máximo 100 por perfil. No se reemplazó ninguna.")
-        added = reclaimer_screens(change.targetProfileId, change.actionIds, {s["id"] for s in profile["screens"]})
+        added = build_screens(change.targetProfileId, change.actionIds, {s["id"] for s in profile["screens"]})
+        if len(profile["screens"]) + len(added) > 100:
+            raise DocumentError(f"No caben {len(added)} pantallas: máximo 100 por perfil. No se reemplazó ninguna.")
         for screen in added:
             for widget in screen["widgets"]: self.designer.runtime.registry.validate(widget)
         was_empty = not profile["screens"]
@@ -82,16 +95,16 @@ class TemplateService:
                    "types": self.designer.service_type_catalogue(), "revision": self.service.store.revision(), "documentRevision": document["revision"]}
         return change, buttons, document, added, preview
 
-    def preview(self, payload, expected):
+    def preview(self, payload, expected, template_id=TEMPLATE["id"]):
         with self.service.store.mutation(expected):
-            change, buttons, document, added, preview = self._prepare(payload)
-            return {"ok": True, "preview": preview, "screenIds": [s["id"] for s in added], "createsProfile": buttons is not None,
+            change, buttons, document, added, preview = self._prepare(payload, template_id)
+            return {"ok": True, "templateId": template_id, "preview": preview, "screenIds": [s["id"] for s in added], "createsProfile": buttons is not None,
                     "warning": "Copia páginas/botones del perfil origen elegido; no inventa teclas." if buttons else "Agrega pantallas; no reemplaza las existentes.",
                     "revision": self.service.store.revision()}
 
-    def install(self, payload, expected):
+    def install(self, payload, expected, template_id=TEMPLATE["id"]):
         with self.service.store.mutation(expected):
-            change, buttons, document, added, preview = self._prepare(payload)
+            change, buttons, document, added, preview = self._prepare(payload, template_id)
             if not change.confirmed:
                 raise TemplateConfirmationRequired("La incorporación requiere confirmación explícita. No se guardó nada.")
             if document["revision"] >= 1_000_000_000: raise DocumentError("Revisión MFD agotada")
@@ -104,8 +117,9 @@ class TemplateService:
                 changes["buttons"] = buttons
             safety = self.service.backup.create_local_backup()
             self.service.store.replace_many(changes, self.service.backup._atomic_json_write)
-            self.service.config.invalidate()
-            return {"ok": True, "profileId": change.targetProfileId, "screenIds": [s["id"] for s in added],
+            if buttons is not None:
+                self.service.config.invalidate()
+            return {"ok": True, "templateId": template_id, "profileId": change.targetProfileId, "screenIds": [s["id"] for s in added],
                     "design": self.designer.snapshot(change.targetProfileId), "local_backup": safety,
                     "profiles": self.service.config.list_profiles(),
                     "revision": self.service.store.revision()}

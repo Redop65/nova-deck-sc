@@ -31,8 +31,31 @@ def inside(path, directory):
     return path == directory or directory in path.parents
 
 
+def _instrument_demo(application, directory):
+    """Seed only the temporary preview, never a normal application profile."""
+    from app.mfd.models import LAYOUTS
+    from app.mfd.widgets import INSTRUMENTS
+    from app.persistence import atomic_json_write
+
+    service = application.state.mfd
+    document = service.read("mfd")[0]
+    profile = next(p for p in document["profiles"] if p["id"] == "default")
+    widgets = [{"id": kind, "kind": kind, "version": 1, "config": {"title": name}}
+               for kind, (name, _, _) in INSTRUMENTS.items()]
+    layouts = {}
+    for variant in LAYOUTS:
+        across = 1 if variant == "phone-portrait" else 3 if variant == "desktop" else 2
+        layouts[variant] = {"columns": 4 * across, "rows": 7 * (len(widgets) // across),
+                            "items": [{"widgetId": w["id"], "x": 4 * (i % across), "y": 7 * (i // across),
+                                       "width": 4, "height": 7} for i, w in enumerate(widgets)]}
+    profile["screens"].insert(0, {"id": "instruments", "name": "Instrumentos 7B",
+                                  "widgets": widgets, "layouts": layouts})
+    profile["initialScreenId"] = "instruments"
+    atomic_json_write(directory / "mfd.json", service.validate("mfd", document))
+
+
 @contextmanager
-def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=False):
+def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=False, instruments=False, cockpit=None):
     directory = Path(directory).resolve()
     if not inside(directory, TEMP) or inside(directory, ROOT):
         raise PreviewViolation("Preview requiere un directorio TEMP fuera del repositorio.")
@@ -83,7 +106,7 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=F
         directory.mkdir(parents=True, exist_ok=True)
         for source, destination in (("deck.json", "buttons.json"), ("settings.json", "settings.json"), ("mfd.json", "mfd.json"), ("mfd-data.json", "mfd-data.json")):
             shutil.copyfile(ROOT / "tests/fixtures" / source, directory / destination)
-        if widgets:
+        if widgets or instruments or cockpit:
             shutil.copyfile(ROOT / "examples/mfd-widgets.json", directory / "mfd.json")
         with ExitStack() as stack:
             original_pair = socket.socketpair
@@ -111,6 +134,20 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=F
             stack.enter_context(patch.object(main, "load_app_settings", original_loader))
             stack.enter_context(patch.object(main, "local_ip", lambda: "127.0.0.1"))
             application = main.create_app(directory / "buttons.json", force_test_mode=True, settings_path=directory / "settings.json")
+            if cockpit:
+                from app.persistence import atomic_json_write
+                from app.mfd.templates.service import TEMPLATES
+                service = application.state.mfd
+                document = service.read("mfd")[0]
+                profile = next(p for p in document["profiles"] if p["id"] == "default")
+                # Replace only the synthetic example screens, before serving requests.
+                ids = ([key for key in TEMPLATES if key.endswith("-cockpit")]
+                       if cockpit == "all" else [f"{cockpit}-cockpit"])
+                profile["screens"] = [screen for key in ids for screen in TEMPLATES[key][1]("default", [], set())]
+                profile["initialScreenId"] = profile["screens"][0]["id"]
+                atomic_json_write(directory / "mfd.json", service.validate("mfd", document))
+            elif instruments:
+                _instrument_demo(application, directory)
             # Test runner routes exist ONLY in this isolated preview process.
             from fastapi.responses import FileResponse
 
@@ -134,19 +171,89 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=F
         active = False
 
 
-def main():
+def _choose(title, options):
+    print(title)
+    for index, (_, label) in enumerate(options, 1):
+        print(f"  {index}. {label}")
+    while True:
+        value = input("Número (Enter para cancelar): ").strip()
+        if not value:
+            raise SystemExit("Cancelado.")
+        if value in {str(i) for i in range(1, len(options) + 1)}:
+            return options[int(value) - 1][0]
+        print("Selecciona un número de la lista.")
+
+
+def preview_options(argv=None):
+    from app.mfd.templates.service import TEMPLATES
+
+    ships = [(key.removesuffix("-cockpit"), info["name"]) for key, (info, _) in TEMPLATES.items()
+             if key.endswith("-cockpit")]
+    ships.append(("all", "Todas las cabinas · Prueba de cambio AUTO"))
     parser = argparse.ArgumentParser(description="Preview seguro con configuración sintética temporal")
     parser.add_argument("--host", choices=["127.0.0.1", "0.0.0.0"], default="127.0.0.1")
     parser.add_argument("--port", type=int, default=18765)
     parser.add_argument("--widgets", action="store_true", help="Demo de los tres widgets, siempre en TEST y TEMP")
-    args = parser.parse_args()
+    parser.add_argument("--cockpit", choices=[key for key, _ in ships], help="Cabina temporal del perfil Default")
+    parser.add_argument("--choose-cockpit", action="store_true", help="Elegir nave y fuente en la consola del PC")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--telemetry-demo", action="store_true", help="Datos ficticios de 7B")
+    source.add_argument("--telemetry-live", action="store_true", help="Lector local del juego en solo lectura")
+    parser.add_argument("--telemetry-lan", action="store_true", help="Compartir lecturas LIVE filtradas con la LAN privada")
+    args = parser.parse_args(argv)
+    if args.choose_cockpit:
+        if args.cockpit or args.telemetry_demo or args.telemetry_live or args.telemetry_lan or args.host != "127.0.0.1":
+            parser.error("El menú de cabinas no admite opciones de nave, fuente ni red.")
+        args.cockpit = _choose("Selecciona la cabina temporal:", ships)
+        mode = _choose("Fuente de instrumentos:", [
+            ("demo", "DEMO · Datos simulados"),
+            ("live", "LIVE · Juego local, solo lectura"),
+        ])
+        args.telemetry_demo, args.telemetry_live = mode == "demo", mode == "live"
+        args.host = _choose("Acceso al panel temporal:", [
+            ("127.0.0.1", "Solo este PC"),
+            ("0.0.0.0", "PC y red privada de confianza · Sin login, comparte lecturas y editor"),
+        ])
+        args.telemetry_lan = args.telemetry_live and args.host == "0.0.0.0"
+    if args.telemetry_lan and not (args.telemetry_live and args.host == "0.0.0.0"):
+        parser.error("--telemetry-lan requiere --telemetry-live y --host 0.0.0.0")
+    return args
+
+
+def preview_reader(args):
+    from app.services.telemetry import TelemetryService, console_passphrase
+
+    if args.telemetry_live:
+        print("LIVE · Solo lectura. Usa la frase de telemetría del juego, nunca la contraseña RSI.")
+        key = console_passphrase()
+        if not key:
+            raise SystemExit("Sin frase de telemetría. Inicia LIVE desde una consola interactiva del PC.")
+        return TelemetryService("live", passphrase=key)
+    return TelemetryService("demo" if args.telemetry_demo else "off")
+
+
+def main():
+    args = preview_options()
+    reader = preview_reader(args)
+    if reader.enabled:
+        import platform
+        platform.system()  # Detect Windows before the preview blocks subprocesses.
     with tempfile.TemporaryDirectory(prefix="nova-deck-preview-") as directory:
-        with isolated_preview(Path(directory), host=args.host, port=args.port, widgets=args.widgets) as application:
+        with isolated_preview(Path(directory), host=args.host, port=args.port, widgets=args.widgets,
+                              instruments=reader.enabled, cockpit=args.cockpit) as application:
             import uvicorn
-            print(f"PREVIEW INERTE: http://127.0.0.1:{args.port} | JSON sintéticos en TEMP | Sin teclas ni OBS reales", flush=True)
+            application.state.telemetry = reader
+            application.state.telemetry_lan = args.telemetry_lan or (args.telemetry_demo and args.host == "0.0.0.0")
+            if args.telemetry_demo:
+                print("MFD DEMO: solo datos ficticios de 7B.", flush=True)
+            if args.cockpit == "all":
+                print("MFD > Default > SHIP TRACKING > AUTO. Solo se cambia de cabina con lecturas compatibles.")
+            elif args.cockpit:
+                print(f"MFD > Default > {args.cockpit.title()} // Puente. Selecciona SCREEN para cambiar de puesto.")
+            print(f"TEST LOCK: http://127.0.0.1:{args.port} | Configuración temporal | Sin teclas ni OBS reales", flush=True)
             if args.host == "0.0.0.0":
                 print("LAN confiable: usar IP_DEL_PC con el mismo puerto. No abrir puertos públicos.", flush=True)
-            uvicorn.run(application, host=args.host, port=args.port, access_log=False)
+            uvicorn.run(application, host=args.host, port=args.port, access_log=False, proxy_headers=False)
 
 
 if __name__ == "__main__":

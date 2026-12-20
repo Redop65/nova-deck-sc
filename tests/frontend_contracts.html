@@ -18,6 +18,8 @@
   import * as shell from "/assets/shell/controller.js";
   import * as deck from "/assets/views/deck.js";
   import * as mfd from "/assets/views/mfd.js";
+  import * as telemetry from "/assets/mfd/telemetry.js";
+  import * as warnings from "/assets/mfd/warning-engine.js";
   import * as layout from "/assets/core/mfd-layout.js";
   import * as registry from "/assets/mfd/registry.js";
   import * as host from "/assets/mfd/host.js";
@@ -42,7 +44,7 @@
   try {
     const core = await runFrontendContracts({ api, actions, preferences, feedback, utils });
     const dual = await runDualModeContracts({ navigation, shell, deck, mfd });
-    const persistence = await runMfdContracts({ navigation, mfd, layout });
+    const persistence = await runMfdContracts({ navigation, mfd, layout, telemetry, client, warnings });
     const widgets = await runWidgetContracts({ registry, host, renderer, session, manual, ui, client, api, actions, mfd, deck, navigation, layout });
     const design = await runDesignerContracts({ draftModule, designer, previewModule, designerClient, registry, mfd, navigation });
     const ship = await runShipContracts({ templateClient, templatePicker, designer, draftModule, registry, manual, previewModule, mfd, navigation });

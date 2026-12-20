@@ -4,6 +4,9 @@ cd /d "%~dp0"
 
 set "PORT=8765"
 set "VENV_PY=.venv\Scripts\python.exe"
+if exist "runtime\python.exe" set "VENV_PY=runtime\python.exe"
+set "TELEMETRY_ARG="
+set "OFFLINE=NO"
 set "OPEN_BROWSER=ASK"
 set "TEST_ARG="
 set "MODE_LABEL=MODO NORMAL"
@@ -18,6 +21,12 @@ if /I "%~1"=="--test-mode" (
   set "MODE_LABEL=MODO PRUEBA - NO ENVIA TECLAS"
 )
 if /I "%~1"=="--check" set "CHECK_ONLY=YES"
+if /I "%~1"=="--offline" set "OFFLINE=YES"
+if /I "%~1"=="--live" (
+  set "TELEMETRY_ARG=--telemetry live --telemetry-lan"
+  set "TEST_ARG=--test-mode"
+  set "MODE_LABEL=TELEMETRIA LIVE - SOLO LECTURA - RED PRIVADA"
+)
 if /I "%~1"=="--shortcut" goto :create_shortcut
 shift
 goto :parse_args
@@ -103,6 +112,11 @@ if /I "%CHECK_ONLY%"=="YES" (
   exit /b 0
 )
 
+if /I "%OFFLINE%"=="NO" if not defined TEST_ARG (
+  "%VENV_PY%" -B -X utf8 -m app.updates --startup
+  if errorlevel 10 exit /b 0
+)
+
 if /I "%OPEN_BROWSER%"=="ASK" (
   choice /C SN /N /M "Abrir NOVA DECK en el navegador del PC? [S/N]: "
   if errorlevel 2 (set "OPEN_BROWSER=NO") else set "OPEN_BROWSER=YES"
@@ -113,7 +127,7 @@ if /I "%OPEN_BROWSER%"=="YES" (
 )
 
 echo Iniciando servidor...
-"%VENV_PY%" -m app.main --host 0.0.0.0 --port %PORT% %TEST_ARG%
+"%VENV_PY%" -B -X utf8 -m app.main --host 0.0.0.0 --port %PORT% %TEST_ARG% %TELEMETRY_ARG%
 set "SERVER_EXIT=%errorlevel%"
 echo.
 if "%SERVER_EXIT%"=="0" (

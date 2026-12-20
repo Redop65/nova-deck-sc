@@ -1,24 +1,9 @@
 """Generic operator-confirmed salvage procedures; no keys or ship capacities."""
 from app.mfd.models import LAYOUTS
+from app.mfd.templates.components import checklist, controls, manual
 
 TEMPLATE = {"id": "reclaimer", "version": 1, "name": "Reclaimer // Ship Operations",
             "description": "Tres pantallas manuales: Bridge, Salvage y Cargo. Sin telemetría, inventario automático ni acciones al navegar."}
-
-
-def checklist(id, title, steps):
-    return {"id": id, "kind": "operations-checklist", "version": 1,
-            "config": {"title": title, "description": "Confirmaciones del operador; marcar no ejecuta comandos.",
-                       "steps": [{"id": key, "label": label} for key, label in steps]},
-            "visual": {"accent": "cyan", "presentation": "compact"}}
-
-
-def manual(id, label, *, text=False, unit="SCU", precision=2):
-    config = {"label": label, "description": "Registro manual independiente de esta pantalla; no es inventario real ni telemetría.",
-              "unit": "" if text else unit, "precision": 2 if text else precision,
-              "minimum": None if text else 0, "maximum": None}
-    if text: config.update(valueType="text", maxLength=1000)
-    return {"id": id, "kind": "manual-data-display", "version": 2 if text else 1, "config": config,
-            "visual": {"accent": "amber", "presentation": "standard"}}
 
 
 def reclaimer_screens(profile_id, action_ids, occupied):
@@ -37,10 +22,7 @@ def reclaimer_screens(profile_id, action_ids, occupied):
         manual("operation", "Nombre / referencia de operación", text=True),
         manual("bridge-notes", "Observaciones de puente", text=True)]
     if action_ids:
-        bridge.insert(0, {"id": "bridge-controls", "kind": "action-group", "version": 1,
-                          "config": {"title": "Controles DECK", "description": "Acciones elegidas del perfil; no confirman estados de nave.",
-                                     "actions": [{"profile_id": profile_id, "button_id": id} for id in action_ids]},
-                          "visual": {"accent": "cyan", "presentation": "standard"}})
+        bridge.insert(0, controls("bridge-controls", profile_id, action_ids))
     salvage = [checklist("salvage-prepare", "Preparación de salvage", [
         ("site", "Revisar el área y el objetivo manualmente"), ("roles", "Confirmar roles de recuperación y carga"),
         ("storage", "Revisar espacio disponible observándolo en el juego"), ("systems", "Confirmar preparación de sistemas manualmente")]),

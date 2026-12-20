@@ -12,6 +12,33 @@ from app.mfd.models import DocumentError, Identifier, Name, StrictModel, unique
 from app.services.validation import validate_action
 
 
+INSTRUMENTS = {
+    "telemetry-flight": ("Vuelo", "✧", "Velocidad, rumbo, altitudes, tren y boost."),
+    "telemetry-ship": ("Nave", "⬡", "Escudos por cara, integridad, combustible y puertas."),
+    "telemetry-engineering": ("Ingeniería", "⚙", "Alimentación de sistemas e indicadores de alerta."),
+    "telemetry-quantum": ("Navegación Quantum", "◎", "Trayecto, distancia, tiempo y carga del motor."),
+    "telemetry-pilot": ("Piloto", "♡", "Signos vitales, entorno y armisticio."),
+    "telemetry-diagnostics": ("Diagnóstico", "⌁", "Frecuencia del lector, rendimiento y latencia."),
+}
+
+
+class InstrumentConfig(StrictModel):
+    title: Name
+    description: str = Field(default="", max_length=500)
+
+
+Threshold = Annotated[int, Field(strict=True, ge=1, le=100)]
+
+
+class MasterWarningConfig(InstrumentConfig):
+    shields: Threshold = 20
+    hull: Threshold = 50
+    hydrogen: Threshold = 25
+    quantum: Threshold = 20
+    oxygen: Threshold = 30
+    priority: Literal["auto", "standard", "reclaimer", "vulture", "prospector", "polaris", "corsair"] = "auto"
+
+
 class ActionReference(StrictModel):
     profile_id: Identifier
     button_id: Identifier
@@ -160,6 +187,9 @@ def create_widget_registry():
     registry.register(WidgetType("operations-checklist", 1, ChecklistConfig, (3, 4, 240, 240), ("read-data", "write-manual", "reset-confirmed"), "manual"))
     registry.register(WidgetType("manual-data-display", 1, ManualConfig, (3, 3, 240, 200), ("read-data", "write-manual"), "manual"))
     registry.register_version(WidgetType("manual-data-display", 2, ManualConfigV2, (3, 3, 240, 200), ("read-data", "write-manual"), "manual"))
+    for kind in INSTRUMENTS:
+        registry.register(WidgetType(kind, 1, InstrumentConfig, (3, 4, 240, 280), ("read-telemetry",), "telemetry"))
+    registry.register(WidgetType("master-warning", 1, MasterWarningConfig, (3, 5, 240, 300), ("read-telemetry",), "telemetry"))
     return registry
 
 

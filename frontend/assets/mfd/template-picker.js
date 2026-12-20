@@ -8,6 +8,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 
 export function createTemplatePicker({ root, document, client, confirm = () => false, onBack = () => {}, onInstalled = () => {} }) {
   let active = false, busy = false, catalogue = null, selected = null, source = null, actionIds = [], prepared = null;
+  let template = null, newProfileOption = "new";
   let screenId = null, variant = "desktop", host = null, message = "", generation = 0;
   const disposers = [];
   function clear() { host?.unmount(); host = null; disposers.splice(0).forEach((f) => f()); root.replaceChildren(); }
@@ -23,51 +24,74 @@ export function createTemplatePicker({ root, document, client, confirm = () => f
     listen(n, "change", () => fn(n.value)); wrap.append(node("span", label), n); parent.append(wrap);
   }
   function invalidate() { prepared = null; screenId = null; message = "Selección local modificada; previsualiza antes de incorporar."; }
-  function chooseActions() { actionIds = (catalogue?.profiles.find((p) => p.id === source)?.actions || []).filter((a) => !a.disabled && !a.error).slice(0, 4).map((a) => a.button_id); }
-  function payload() { return { targetProfileId: selected === "new" ? "reclaimer" : selected, sourceProfileId: source, createProfile: selected === "new", templateVersion: 1, actionIds: [...actionIds], confirmed: false }; }
-  async function load(profileId) {
-    const ticket = ++generation; busy = true; prepared = null; message = "Cargando catálogo de plantillas…"; render();
+  function chooseActions() {
+    actionIds = template.id === "reclaimer" ? (catalogue.profiles.find((p) => p.id === source)?.actions || [])
+      .filter((a) => !a.disabled && !a.error).slice(0, 4).map((a) => a.button_id) : [];
+  }
+  function payload() {
+    const createProfile = selected === newProfileOption && template.id === "reclaimer";
+    return { targetProfileId: createProfile ? "reclaimer" : selected, sourceProfileId: source, createProfile,
+      templateVersion: template.version, actionIds: [...actionIds], confirmed: false };
+  }
+  async function load(profileId, templateId = "reclaimer") {
+    const ticket = ++generation; busy = true; prepared = null; catalogue = null; template = null; message = "Cargando catálogo de plantillas…"; render();
     try {
       const result = await client.load(); if (ticket !== generation) return;
-      if (!result.revision || !result.profiles?.length || result.templates?.[0]?.id !== "reclaimer") throw new Error("Catálogo de plantillas inválido.");
+      const choice = result.templates?.find((t) => t.id === templateId);
+      if (!result.revision || !result.profiles?.length || !choice) throw new Error("Catálogo de plantillas inválido.");
+      template = choice;
+      newProfileOption = result.profiles.some((p) => p.id === "new") ? "" : "new";
       catalogue = result; selected = result.profiles.some((p) => p.id === profileId) ? profileId : result.profiles[0].id; source = selected; chooseActions();
       message = "Plantilla opcional // ninguna escritura hasta confirmar INCORPORAR.";
     } finally { if (ticket === generation) { busy = false; render(); } }
   }
   async function preview() {
-    const captured = payload(), revision = catalogue.revision;
-    busy = true; message = "Preparando preview sin ejecución…"; render();
+    if (busy || !catalogue) return;
+    const captured = payload(), revision = catalogue.revision, templateId = template.id;
+    busy = true; prepared = null; message = "Preparando preview sin ejecución…"; render();
     try {
-      const result = await client.preview(captured, revision);
-      if (result.preview?.profileId !== captured.targetProfileId || result.revision !== revision) throw new Error("Respuesta de preview fuera de ámbito o revisión.");
-      prepared = { result, payload: clone(captured), revision }; screenId = result.screenIds[0]; message = `${result.warning}\nPREVIEW LOCAL // sin datos reales, teclas, macros ni OBS.`;
+      const result = await client.preview(captured, revision, templateId);
+      if ((result.templateId ?? "reclaimer") !== templateId || result.preview?.profileId !== captured.targetProfileId ||
+          result.revision !== revision || !result.screenIds?.length) throw new Error("Respuesta de preview fuera de ámbito o revisión.");
+      prepared = { result, payload: clone(captured), revision, templateId }; screenId = result.screenIds[0]; message = `${result.warning}\nPREVIEW LOCAL // sin datos reales, teclas, macros ni OBS.`;
     } finally { busy = false; render(); }
   }
   async function install() {
     if (!prepared || busy) return;
     const captured = prepared;
-    const warning = captured.payload.createProfile ? `Crear Reclaimer y copiar páginas/botones de ${source}.` : `Agregar tres pantallas a ${selected}.`;
-    if (!confirm(`${warning}\nNo reemplaza pantallas ni datos existentes. Se crea un backup previo. ¿Incorporar la plantilla previsualizada?`)) return;
+    const screens = captured.result.preview.profile.screens;
+    const target = catalogue.profiles.find((p) => p.id === captured.payload.targetProfileId);
+    const warning = captured.payload.createProfile ? `Crear Reclaimer y copiar páginas/botones de ${captured.payload.sourceProfileId}.` :
+      `Agregar ${screens.length} pantallas MFD a ${target.name} (${target.id}). DECK no cambia.`;
+    if (!confirm(`${warning}\n${screens.map((s) => s.name).join("\n")}\nControles vinculados: ${captured.payload.actionIds.length}.\nNo reemplaza pantallas ni datos existentes. Se crea un backup previo. ¿Incorporar la plantilla previsualizada?`)) return;
     busy = true; message = "Incorporando plantilla con revisión capturada…"; render();
     try {
-      const result = await client.install({ ...captured.payload, confirmed: true }, captured.revision);
-      if (result.profileId !== captured.payload.targetProfileId || result.design?.profileId !== result.profileId) throw new Error("El servidor confirmó un ámbito inesperado; revisa el guardado antes de repetir.");
-      prepared = null; await onInstalled(result);
+      const result = await client.install({ ...captured.payload, confirmed: true }, captured.revision, captured.templateId);
+      prepared = null;
+      if ((result.templateId ?? "reclaimer") !== captured.templateId || result.profileId !== captured.payload.targetProfileId || result.design?.profileId !== result.profileId) throw new Error("El servidor confirmó un ámbito inesperado; revisa el guardado antes de repetir.");
+      await onInstalled(result);
     } finally { busy = false; render(); }
   }
   function render() {
     clear(); if (!active) return; root.hidden = false;
-    root.append(node("small", "SHIP OPERATIONS // OPT-IN"), node("h1", "Reclaimer"), node("p", "Bridge · Salvage · Cargo. Registros del operador; no inventario real ni telemetría. Los valores de cada pantalla son independientes.", "mfd-design-safety"));
+    root.append(node("small", "SHIP OPERATIONS // OPT-IN"), node("h1", template?.name || "Ship Templates"));
+    if (template) root.append(node("p", template.description, "mfd-design-safety"));
     const toolbar = node("div", "", "mfd-design-row");
-    button(toolbar, "VOLVER AL DISEÑADOR", onBack); button(toolbar, "RECARGAR CATÁLOGO", () => load(selected === "new" ? source : selected));
+    button(toolbar, "VOLVER AL DISEÑADOR", onBack); button(toolbar, "RECARGAR CATÁLOGO", () => load(source, template?.id));
     button(toolbar, "PREVISUALIZAR PLANTILLA", preview, !catalogue); button(toolbar, "INCORPORAR PLANTILLA", install, !prepared);
     root.append(toolbar); const status = node("p", message, "mfd-design-status"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite"); root.append(status);
     if (!catalogue) return;
     const fields = node("div", "", "mfd-design-fields"), profiles = catalogue.profiles;
-    select(fields, "Perfil destino de plantilla", selected, [...profiles, ...(catalogue.canCreateReclaimer ? [{ id: "new", name: "+ Crear perfil Reclaimer" }] : [])], (id) => { selected = id; if (id !== "new") source = id; chooseActions(); invalidate(); render(); });
-    if (selected === "new") select(fields, "Copiar controles desde", source, profiles, (id) => { source = id; chooseActions(); invalidate(); render(); });
+    select(fields, "Plantilla de nave", template.id, catalogue.templates, (id) => {
+      template = catalogue.templates.find((t) => t.id === id);
+      selected = source; chooseActions(); invalidate(); render();
+    });
+    const allowCreate = template.id === "reclaimer" && catalogue.canCreateReclaimer;
+    select(fields, "Perfil destino de plantilla", selected, [...profiles, ...(allowCreate ? [{ id: newProfileOption, name: "+ Crear perfil Reclaimer" }] : [])], (id) => { selected = id; if (id !== newProfileOption) source = id; chooseActions(); invalidate(); render(); });
+    if (selected === newProfileOption) select(fields, "Copiar controles desde", source, profiles, (id) => { source = id; chooseActions(); invalidate(); render(); });
     root.append(fields);
-    root.append(node("p", selected === "new" ? "Crear Reclaimer copiará todas las páginas y botones del perfil origen elegido, con sus atajos actuales. Revisa sus asignaciones en el juego. No se modifican los otros perfiles." : "Solo referencias a acciones válidas de este perfil; no se copian ni inventan teclas."));
+    root.append(node("p", selected === newProfileOption ? "Crear Reclaimer copiará todas las páginas y botones del perfil origen elegido, con sus atajos actuales. Revisa sus asignaciones en el juego. No se modifican los otros perfiles." :
+      `Controles opcionales para ${template.controlsScreen || "Bridge"} · hasta 12 referencias de este perfil. Tras incorporar, pulsarlos fuera de TEST MODE ejecutará las acciones DECK.`));
     const actions = node("div", "", "mfd-template-actions");
     for (const action of profiles.find((p) => p.id === source)?.actions || []) {
       const label = node("label"), input = node("input"); input.type = "checkbox"; input.checked = actionIds.includes(action.button_id); input.disabled = busy || action.disabled || Boolean(action.error); input.setAttribute("aria-label", `Control ${action.label}`);
@@ -75,7 +99,7 @@ export function createTemplatePicker({ root, document, client, confirm = () => f
       label.append(input, node("span", `${action.label} · ${action.page}${action.error ? ` · ${action.error}` : ""}`)); actions.append(label);
     }
     root.append(actions); if (!actionIds.length) root.append(node("p", "Sin controles seleccionados: se omite Action Group, no se inventan referencias. Puedes agregarlo después en el diseñador."));
-    if (!prepared) { root.append(node("p", "La plantilla añade Overview / Bridge, Salvage Operations y Cargo Management, con cinco layouts. Cancelar no guarda archivos. Si ya hay pantallas con sus IDs, las nuevas reciben sufijos; nada se reemplaza.")); return; }
+    if (!prepared) { root.append(node("p", "Cada pantalla incluye cinco variantes. Cancelar no guarda archivos. Si ya hay pantallas con sus IDs, las nuevas reciben sufijos; nada se reemplaza.")); return; }
     const previewSnapshot = prepared.result.preview, controls = node("div", "", "mfd-design-fields");
     select(controls, "Pantalla de plantilla", screenId, previewSnapshot.profile.screens, (id) => { screenId = id; render(); });
     select(controls, "Variante de plantilla", variant, variants.map((id) => ({ id, name: id })), (id) => { variant = id; render(); }); root.append(controls);

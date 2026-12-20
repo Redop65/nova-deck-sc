@@ -8,7 +8,7 @@ from uuid import uuid4
 from pydantic import Field
 
 from app.mfd.models import Count, DocumentError, LAYOUTS, Profile, StrictModel, validate_document
-from app.mfd.widgets import validate_value
+from app.mfd.widgets import INSTRUMENTS, validate_value
 from app.persistence import RevisionConflict, json_bytes
 
 
@@ -50,11 +50,14 @@ class DesignerService:
             "action-group": ("Action Group", "◇", "Acciones DECK existentes; no telemetría."),
             "operations-checklist": ("Operations Checklist", "☑", "Procedimientos y confirmaciones manuales."),
             "manual-data-display": ("Manual Data Display", "#", "Valores introducidos por el operador."),
+            **INSTRUMENTS,
+            "master-warning": ("MASTER WARNING", "⚠", "Alertas por prioridad, reconocimiento e historial local."),
         }
         return [{**item, "name": descriptions.get(item["kind"], (item["kind"], "◇", "Widget registrado en código."))[0],
                  "icon": descriptions.get(item["kind"], (item["kind"], "◇", "Widget registrado en código."))[1],
                  "description": descriptions.get(item["kind"], (item["kind"], "◇", "Widget registrado en código."))[2],
-                 "recommended": {"width": max(4, item["minimum"]["columns"]), "height": max(4, item["minimum"]["rows"])}}
+                 "recommended": {"width": max(4, item["minimum"]["columns"]),
+                                 "height": 7 if item["dataSource"] == "telemetry" else max(4, item["minimum"]["rows"])}}
                 for item in self.runtime.registry.catalogue()]
 
     def plan(self, profile_id, payload, expected):

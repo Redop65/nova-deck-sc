@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA · Cabina 7B</title>
+<link rel="stylesheet" href="panel.css"><script defer src="panel.js"></script>
+</head><body><main>
+<header><div class="brand"><svg viewBox="0 0 44 34" width="39" height="32" fill="none" aria-hidden="true"><path d="M2 30 12 4l14 26 10-26M20 4l7 12 5-12M34 30l7-18" stroke="currentColor" stroke-width="4"/></svg>NOVA</div>
+<span class="version">DECK / 7B</span>
+<div class="divider"></div><div class="source" id="source">LOCAL</div><span id="connection" role="status">Conectando</span>
+<button id="deck">DECK ↗</button><button id="full" aria-label="Pantalla completa" title="Pantalla completa">⛶</button></header>
+<div id="notice" hidden></div>
+<div class="context"><div class="ship"><span id="mode">ESPERANDO TELEMETRÍA</span><h1 id="ship">NOVA MFD</h1></div>
+<div class="controls"><label id="sim" hidden>SIMULACIÓN<select id="scene"><option value="vuelo">Vuelo</option><option value="quantum">Viaje Quantum</option><option value="a_pie">A pie</option><option value="hangar">En hangar</option><option value="alerta">Daño y alerta</option></select></label>
+<button id="layout" title="Cambiar distribución">Vista individual</button></div></div>
+<div id="warn" role="status" hidden></div>
+<div id="deckview" hidden><div id="deckstatus"></div><div id="frame"></div></div>
+<section id="cab">
+<div id="panes"></div>
+<nav aria-label="Instrumentos"></nav>
+</section>
+<footer><span id="foot">SOLO LECTURA</span><span id="freq">—</span></footer>
+</main></body></html>

@@ -15,3 +15,7 @@ tests/backups/
 config/settings.json
 config/mfd-data.json
 config/backups/
+.nova-build/
+dist/
+config/.update-check
+config/.offline

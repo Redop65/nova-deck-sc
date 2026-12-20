@@ -1,6 +1,22 @@
 # NOVA DECK // SC
 
-Panel táctil local, estilo Stream Deck, para ejecutar atajos de teclado de Star Citizen desde un celular o tablet. Es un proyecto independiente, sin logos ni recursos oficiales.
+Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desde un celular o tablet. Diseño independiente sin logotipos ni imágenes del juego. El lector opcional usa esquemas del SDK con su licencia incluida.
+
+## Descargar NOVA DECK 2 para Windows
+
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+
+1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
+2. Desde Inicio → **NOVA DECK SC** elige el inicio normal, **Probar cabina** (perfiles temporales y salidas bloqueadas) o **LIVE solo lectura** (perfiles instalados, telemetría para la LAN privada y salidas bloqueadas). No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
+3. Permite el acceso solo en redes privadas. El panel no tiene inicio de sesión. En el celular abre la URL que muestra la consola del PC. No expongas ningún puerto a internet.
+
+**Si vienes del ZIP o de un clon:** la instalación queda separada, no busca ni mueve tus archivos. Exporta un backup desde tu NOVA anterior antes de cerrarlo. Importa ese JSON en el nuevo NOVA. Revisa la contraseña de OBS y copia los archivos de iconos personalizados aparte. Conserva la carpeta anterior hasta verificar tus pantallas. El instalador y el desinstalador conservan la configuración bajo `config`; para borrar esos datos por completo retíralos manualmente después de desinstalar.
+
+### Actualizaciones
+
+El inicio normal comprueba en el PC las versiones estables de GitHub. Tras una comprobación satisfactoria sin novedades o si aplazas, espera 24 horas para repetirla al iniciar. También puedes usar **Inicio → NOVA DECK SC → Buscar actualizaciones** o `actualizar-nova.bat`. Si hay una versión nueva, pulsa **S** para descargar y abrir su instalador, o **Enter** para seguir sin actualizar. Cierra NOVA y haz un backup antes de instalar. Se conservan perfiles, ajustes, datos, respaldos e iconos propios con nombres distintos a los distribuidos. El instalador no actualiza el código de una copia Git.
+
+Se consulta únicamente la API pública de GitHub y, al aceptar, la descarga del repositorio Redop65/nova-deck-sc. Se comprueban tamaño y SHA-256 contra los metadatos HTTPS del mismo release; esto no sustituye una firma del editor. No se envían perfiles ni telemetría. Si falla la consulta, NOVA continúa. Usa **Sin conexión a GitHub**, `start.bat --offline` o crea un archivo vacío `config/.offline` para omitir las comprobaciones automáticas. No hay una ruta de red para instalar software desde el celular.
 
 ## Qué incluye
 
@@ -15,19 +31,55 @@ Panel táctil local, estilo Stream Deck, para ejecutar atajos de teclado de Star
 - Mensajes visibles de éxito y error.
 - Integración opcional con OBS Studio mediante OBS WebSocket 5.
 
+## MASTER WARNING (Fase 7C.7)
+
+En **MFD → DESIGN MFD → WIDGET LIBRARY → ALERTAS** agrega **MASTER WARNING** a la pantalla que elijas. No se añade automáticamente a las cabinas existentes. Reúne ocho señales de solo lectura, con umbrales ajustables, prioridad por nave, reconocimiento local (ACK), sonido opcional y silencio de dos minutos.
+
+Solo evalúa lecturas mientras la pantalla del widget está abierta. Si faltan datos, muestra cuántas señales están disponibles; no supone que la nave esté bien. Consulta la [guía para probarlo en DEMO sin editar tus perfiles](docs/phase-7c7.md).
+
+## Cambio de cabina por nave (Fase 7C.6)
+
+En **MFD → SHIP TRACKING**, **MANUAL** conserva tu elección y **AUTO** sigue la nave detectada por la telemetría. Cada navegador guarda su preferencia. AUTO solo navega por cabinas ya incorporadas; no instala plantillas, no modifica DECK y espera si hay registros sin guardar. **DEVICE LAYOUT** sigue controlando únicamente el tamaño de pantalla.
+
+Para probarlo sin modificar perfiles, abre [probar-cabina.bat](probar-cabina.bat), elige **6 · Todas las cabinas**, DEMO o LIVE, y abre [el panel temporal](http://127.0.0.1:18766/) → **MFD → Default → SHIP TRACKING → AUTO**. Consulta la [guía de detección y cambio de cabina](docs/phase-7c6.md).
+
+## Cabinas Vulture, Prospector, Polaris y Corsair (Fase 7C.5)
+
+Para probar sin modificar tus perfiles, abre **[probar-cabina.bat](probar-cabina.bat)**. Elige una nave, **DEMO** (simulador) o **LIVE** (juego local en solo lectura) y el alcance de red. Para LIVE introduce la frase de telemetría únicamente en la consola del PC. Abre [el panel temporal](http://127.0.0.1:18766/) → **MFD → Default → Puente**. TEST LOCK bloquea las salidas reales, no las lecturas. Cierra con Ctrl+C.
+
+Para incorporar una cabina permanentemente, en NOVA normal entra en **MFD → DESIGN MFD → SHIP TEMPLATES** y selecciona la nave. Las cuatro cabinas nuevas comparten Puente y Sistemas y añaden dos pantallas propias. La vista previa del diseñador siempre es simulada. Consulta la [guía de cabinas y prueba LIVE con la Polaris](docs/phase-7c5.md).
+
+## Cabina Reclaimer en MFD (Fase 7C.4)
+
+En **MFD → DESIGN MFD → SHIP TEMPLATES**, elige **Reclaimer // Cabina** en **Plantilla de nave**. Incluye Puente, Sistemas, Salvage y Bodega. Las dos primeras pantallas reúnen los seis instrumentos de solo lectura; las otras dos usan listas y registros manuales. Funciona también sin lector de telemetría.
+
+Elige un perfil existente, pulsa **PREVISUALIZAR PLANTILLA** y revisa las cinco variantes de cada pantalla. Solo **INCORPORAR PLANTILLA** con confirmación añade las cuatro pantallas, con backup previo. No crea perfiles ni cambia botones DECK. Los controles de Salvage son opcionales y empiezan sin seleccionar. La [guía de cabina Reclaimer](docs/phase-7c4.md) explica cómo probarla con archivos temporales y cómo personalizarla.
+
+## Instrumentos de telemetría en MFD (Fase 7C.3)
+
+`start.bat` sigue iniciando NOVA **sin telemetría**. En **MFD → DESIGN MFD → TELEMETRÍA // 7B** puedes agregar Vuelo, Nave, Ingeniería, Navegación Quantum, Piloto y Diagnóstico. Ningún instrumento se instala automáticamente en tus perfiles. La franja de resumen y los widgets comparten el [lector opcional de 7A/7B](docs/phase-7c1.md).
+
+Para probarlo con **datos ficticios y perfiles temporales**, una vez instaladas las dependencias opcionales:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m tools.preview --widgets --telemetry-demo --port 18766
+```
+
+Abre [el panel de prueba](http://127.0.0.1:18766/) y elige **MFD → Default → Instrumentos 7B**. Verás los seis widgets con datos ficticios. Los cambios de esta demo se eliminan al cerrarla. Consulta la [guía de diseño y uso de los instrumentos](docs/phase-7c3.md) para configurar una pantalla permanente y conectar el juego.
+
 ## DECK / MFD (Fase 6A)
 
 El selector **DECK | MFD**, debajo de la cabecera, cambia de entorno sin recargar la aplicación ni reiniciar el servidor. También permanece visible en modo cabina.
 
 - **DECK** conserva botones, páginas, perfiles, macros, editor, OBS, backups, temas y AFK. Al volver se recupera la página visitada y el formulario abierto, si lo había.
-- **MFD** carga las pantallas de `config/mfd.json` por el mismo ID de perfil que DECK. Ahora admite Action Group, Operations Checklist y Manual Data Display. La configuración inicial/personal se conserva sin activar widgets automáticamente; los perfiles sin pantallas muestran vacío, sin cargar las de otra nave. No recibe ni inventa telemetría del juego.
+- **MFD** carga las pantallas de `config/mfd.json` por el mismo ID de perfil que DECK. Admite Action Group, Operations Checklist, Manual Data Display y seis instrumentos opcionales. La configuración inicial/personal se conserva sin activar widgets automáticamente; los perfiles sin pantallas muestran la grilla vacía, sin cargar las de otra nave.
 - Cambiar de modo, pantalla o perfil MFD **no ejecuta comandos ni inicia/detiene AFK**. Un AFK ya activo sigue bajo las políticas de seguridad existentes. Para detenerlo, vuelve a DECK y utiliza su control; navegar no es una parada de emergencia.
 - El perfil MFD es independiente del perfil DECK. Todos los dispositivos comparten el mismo backend y motor de ejecución, no sus selecciones de navegación.
 - La clave local `nova-deck-navigation-v1` recuerda modo, perfil/página DECK, perfil/pantalla MFD y preferencia de layout. `sessionStorage` conserva la selección de cada pestaña al recargar; una nueva pestaña hereda una vez la última selección de `localStorage`. No hay sincronización entre pestañas/dispositivos. Si el navegador bloquea el almacenamiento, la navegación nueva sigue en memoria, sin garantía de restauración.
 - Las preferencias anteriores de perfil, prueba, cabina y tema siguen siendo compatibles. Los borradores no se guardan al recargar/cerrar el navegador; cambia de modo sin recargar para conservarlos.
 - Si falla el módulo visual MFD, se vuelve a DECK. Si falla su archivo de configuración o una consulta, el mensaje queda dentro de MFD: puedes usar **RELOAD MFD** o volver a DECK. No se sobrescribe automáticamente un archivo dañado.
 
-No hay migración de `buttons.json`. MFD incluye un editor visual independiente y persistencia de pantallas, layouts y datos manuales, sin cálculos ni telemetría. Tampoco se agregó estado de conexión en vivo; el indicador y la consulta AFK existentes no son telemetría de Star Citizen.
+No hay migración de `buttons.json`. MFD incluye un editor visual independiente y persistencia de pantallas, layouts y datos manuales. La franja opcional de telemetría no se guarda en esos archivos. El indicador de conexión de DECK y la consulta AFK no indican conexión con el juego.
 
 ### Configuración MFD y layouts
 
@@ -71,7 +123,7 @@ Consulta [contratos, ejemplos, arquitectura y endpoints de Fase 4](docs/phase-4-
 
 1. Entra en **MFD → DESIGN MFD**. El editor DECK no cambia.
 2. Selecciona perfil, pantalla y variante. Puedes crear, renombrar, duplicar, ordenar o eliminar pantallas y elegir la pantalla inicial de ese perfil. La última pantalla válida visitada en ese dispositivo tiene prioridad al volver.
-3. Usa **+ AGREGAR** en Action Group, Operations Checklist o Manual Data Display. Selecciona la tarjeta para editar nombre, descripción, tipo y presentación. Action Group referencia botones del mismo perfil DECK; permite búsqueda y muestra referencias deshabilitadas/inexistentes. No duplica comandos.
+3. Usa **+ AGREGAR** en el widget elegido. Selecciona la tarjeta para editar nombre, descripción, tipo y presentación. Action Group referencia botones del mismo perfil DECK; permite búsqueda y muestra referencias deshabilitadas/inexistentes. No duplica comandos.
 4. Para checklist, agrega/ordena pasos sin cambiar sus IDs al editar textos. Para valores manuales, configura unidad, precisión y límites; no son telemetría.
 5. Edita cada una de las cinco variantes por separado. Usa X/Y/Ancho/Alto, flechas y **ANCHO/ALTO ±** en celular; en escritorio también puedes arrastrar las asas **MOVER/TAMAÑO**. Se rechazan superposiciones, coordenadas fuera de grilla y tamaños inferiores al mínimo. **UBICACIÓN SEGURA** repara solo la variante seleccionada, conservando posiciones válidas y ampliando filas si hace falta.
 6. **VISTA PREVIA** reutiliza los widgets, pero todos los comandos y valores quedan exclusivamente en memoria. Sus botones GUARDAR no escriben datos operacionales ni envían solicitudes de ejecución. Cambiar de modo no detiene un AFK ya activo: utiliza los controles de parada existentes en DECK.
@@ -91,7 +143,7 @@ Detalles históricos en [arquitectura y API del diseñador](docs/phase-5-archite
 
 ### Ship Operations / Reclaimer — Fase 6A
 
-La plantilla es **opcional**. Abrir MFD o el diseñador no la instala ni modifica archivos.
+La plantilla manual **Reclaimer // Ship Operations** sigue disponible en **Plantilla de nave**. Es **opcional**. Abrir MFD o el diseñador no la instala ni modifica archivos.
 
 1. Reinicia el servidor después de actualizar el código y recarga el navegador. Entra en **MFD → DESIGN MFD → SHIP TEMPLATES**. Si hay un borrador de diseño, se pide confirmación antes de descartarlo para trabajar sobre la configuración guardada.
 2. Elige un **perfil destino**. Para un perfil existente solo puedes referenciar sus propios botones válidos. Si no existe Reclaimer, aparece **+ Crear perfil Reclaimer**: elige explícitamente de qué perfil copiar controles. Esa opción copia todas sus páginas y botones, incluidas macros, íconos y acciones OBS; no inventa asignaciones ni modifica los otros perfiles. El perfil origen debe pasar la validación al guardar.
@@ -116,7 +168,7 @@ Backups y restauración usan el sistema existente, esquema MFD 1 y backup v2 sin
 
 Demo segura: inicia `python -B -m tools.preview --widgets --port 18766`, abre `http://127.0.0.1:18766` y sigue los pasos anteriores. Todas las incorporaciones/valores de esta demo usan fixtures TEMP, TEST forzado y salida nativa bloqueada; no se instalan sobre tus JSON personales.
 
-Consulta [arquitectura/API](docs/phase-6a-architecture.md), [resultados y capturas](docs/phase-6a-results.md), [checklist físico y pruebas aisladas](docs/phase-6a-testing.md) y [propuesta Fase 6B, no implementada](docs/phase-6b-proposal.md). No hay sesiones operacionales compartidas, telemetría ni estado de conexión en vivo.
+Consulta [arquitectura/API](docs/phase-6a-architecture.md), [resultados y capturas](docs/phase-6a-results.md), [checklist físico y pruebas aisladas](docs/phase-6a-testing.md) y [propuesta Fase 6B, no implementada](docs/phase-6b-proposal.md). Los widgets de 6A siguen siendo independientes de la telemetría.
 
 ### Validación segura de desarrollo
 
@@ -129,9 +181,9 @@ Para probar cambios sin utilizar tus configuraciones ni enviar teclas/OBS reales
 
 El primer comando termina antes de iniciar el segundo. Abre `http://127.0.0.1:18765` para el preview y `http://127.0.0.1:18765/__preview__/contracts` para los contratos JavaScript automatizados. Este servidor separado utiliza JSON sintéticos en TEMP, bloqueo obligatorio de prueba y barreras de teclado, OBS y red saliente. Las rutas de contratos no existen en el servidor normal. Detén el preview con Ctrl+C; no es un reemplazo de `start.bat`.
 
-El [checklist de Fase 6A](docs/phase-6a-testing.md) explica la demo segura desde celular y distingue lo automatizado de lo pendiente en equipos físicos. El runner actual tiene 181 contratos JS; los documentos de fases anteriores conservan resultados históricos.
+El [checklist de Fase 6A](docs/phase-6a-testing.md) explica la demo segura desde celular y distingue lo automatizado de lo pendiente en equipos físicos. Los documentos de fases anteriores conservan resultados históricos.
 
-## Requisitos de Windows
+## Requisitos de Windows para el código fuente
 
 - Windows 10 u 11.
 - Python 3.11 o posterior, con la opción **Add Python to PATH** habilitada.
@@ -139,6 +191,8 @@ El [checklist de Fase 6A](docs/phase-6a-testing.md) explica la demo segura desde
 - Permiso de Firewall de Windows para Python en redes **privadas** cuando aparezca el aviso.
 
 ## Instalación en Windows
+
+Estos pasos solo corresponden al ZIP de código fuente o a un clon. Si instalaste el **.exe**, usa los accesos directos de Inicio.
 
 1. Descarga o clona el proyecto en una carpeta normal de usuario, no dentro de `C:\Windows` ni `Program Files`.
 2. Ejecuta `install.bat` con doble clic. Creará `.venv`, instalará y validará las dependencias y ofrecerá crear un acceso directo.

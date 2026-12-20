@@ -38,11 +38,17 @@ def snapshot(app):
 
 def test_explicit_registry_and_duplicate_registration():
     registry = create_widget_registry()
-    assert [item["kind"] for item in registry.catalogue()] == ["action-group", "operations-checklist", "manual-data-display"]
+    assert [item["kind"] for item in registry.catalogue()] == [
+        "action-group", "operations-checklist", "manual-data-display",
+        "telemetry-flight", "telemetry-ship", "telemetry-engineering", "telemetry-quantum",
+        "telemetry-pilot", "telemetry-diagnostics", "master-warning"]
     for descriptor in registry.catalogue():
         assert descriptor["version"] == 1 and descriptor["capabilities"]
         assert min(descriptor["minimum"].values()) > 0
-        assert descriptor["dataSource"] in {"manual", "command-feedback"}
+        if descriptor["kind"].startswith("telemetry-") or descriptor["kind"] == "master-warning":
+            assert descriptor["dataSource"] == "telemetry" and descriptor["capabilities"] == ["read-telemetry"]
+        else:
+            assert descriptor["dataSource"] in {"manual", "command-feedback"}
     with pytest.raises(ValueError, match="registrado"):
         registry.register(registry._types["action-group"])
 

@@ -35,13 +35,15 @@ export async function runShipContracts({ templateClient, templatePicker, designe
     const screens = ["bridge", "salvage", "cargo"].map((sid) => ({ id: sid, name: sid, description: "Manual", widgets: clone(w), layouts: clone(layouts), visual: { accent: "theme", grid: true, density: "comfortable" } }));
     return { profileId: id, profile: { id, screens, initialScreenId: "bridge" }, actions: actions.map((a) => ({ ...a, profile_id: id })), types: clone(types), records: [], revision: "base", documentRevision: 1 };
   }
-  const catalogue = { revision: "base", templates: [{ id: "reclaimer", version: 1 }], canCreateReclaimer: true,
+  const catalogue = { revision: "base", templates: [
+    { id: "reclaimer", version: 1, name: "Reclaimer // Ship Operations" },
+    { id: "reclaimer-cockpit", version: 1, name: "Reclaimer // Cabina", controlsScreen: "Salvage" }], canCreateReclaimer: true,
     profiles: [{ id: "default", name: "Default", actions }, { id: "vulture", name: "Vulture", actions: actions.map((a) => ({ ...a, profile_id: "vulture" })) }] };
   function setup({ confirm = () => true, failInstall = false, createAllowed = true, hold } = {}) {
     const calls = [], root = node(), document = { createElement: node }; let installed = null, back = 0;
     const client = { load: async () => { calls.push(["load"]); return { ...clone(catalogue), canCreateReclaimer: createAllowed }; },
-      preview: async (body, revision) => { calls.push(["preview", clone(body), revision]); return { revision, preview: fixture(body.targetProfileId), screenIds: ["bridge", "salvage", "cargo"], warning: "Append only" }; },
-      install: async (body, revision) => { calls.push(["install", clone(body), revision]); if (hold) return hold(); if (failInstall) throw Error("conflicto de revisión"); return { profileId: body.targetProfileId, design: fixture(body.targetProfileId), screenIds: ["bridge", "salvage", "cargo"], local_backup: "safe.json" }; } };
+      preview: async (body, revision, templateId) => { calls.push(["preview", clone(body), revision, templateId]); return { revision, templateId, preview: fixture(body.targetProfileId), screenIds: ["bridge", "salvage", "cargo"], warning: "Append only" }; },
+      install: async (body, revision, templateId) => { calls.push(["install", clone(body), revision, templateId]); if (hold) return hold(); if (failInstall) throw Error("conflicto de revisión"); return { templateId, profileId: body.targetProfileId, design: fixture(body.targetProfileId), screenIds: ["bridge", "salvage", "cargo"], local_backup: "safe.json" }; } };
     const picker = templatePicker.createTemplatePicker({ root, document, client, confirm, onBack: () => { back++; picker.close(); }, onInstalled: (r) => { installed = r; picker.close(); } });
     return { picker, root, document, client, calls, get installed() { return installed; }, get back() { return back; } };
   }
@@ -55,6 +57,42 @@ export async function runShipContracts({ templateClient, templatePicker, designe
   await test("missing template revision never dispatches", async () => {
     let calls = 0; const c = templateClient.createTemplateClient({ requestJson: () => calls++ });
     await rejects(() => c.preview({}, null), "revisión"); await rejects(() => c.install({}, ""), "revisión"); assert(calls === 0);
+  });
+  async function selectTemplate(f, id = "reclaimer-cockpit") {
+    const select = field(f.root, "Plantilla de nave"); select.value = id; await select.emit("change");
+  }
+  await test("cockpit transport never accepts a path as a template id", async () => {
+    const calls = [], c = templateClient.createTemplateClient({ requestJson: (url, options) => calls.push([url, options.method, options.revision]) });
+    await c.preview({}, "base", "reclaimer-cockpit"); await c.install({}, "base", "reclaimer-cockpit");
+    await rejects(() => c.install({}, "base", "../profiles"), "inválido");
+    equal(calls, [["/api/mfd/templates/reclaimer-cockpit/preview", "POST", "base"], ["/api/mfd/templates/reclaimer-cockpit", "PUT", "base"]]);
+  });
+  await test("cockpit resets clone choice, preselection and old preview", async () => {
+    const f = setup(); await f.picker.open("vulture");
+    const target = field(f.root, "Perfil destino de plantilla"); target.value = "new"; await target.emit("change");
+    await f.picker.preview(); await selectTemplate(f); await f.picker.install();
+    assert(button(f.root, "INCORPORAR PLANTILLA").disabled && f.calls.length === 2);
+    assert(!field(f.root, "Perfil destino de plantilla").children.some(n => n.value === "new"));
+    assert(!all(f.root).some(n => n.checked) && text(f.root).includes("Salvage"));
+    await f.picker.preview();
+    equal(f.calls[2][1], { targetProfileId: "vulture", sourceProfileId: "vulture", createProfile: false, templateVersion: 1, actionIds: [], confirmed: false });
+    await selectTemplate(f, "reclaimer"); await f.picker.install();
+    assert(f.calls.length === 3 && field(f.root, "Control Gear").checked);
+  });
+  await test("cockpit installs only previewed controls on the previewed route", async () => {
+    let warning = ""; const f = setup({ confirm: w => { warning = w; return true; } });
+    await f.picker.open("default"); await selectTemplate(f); await f.picker.preview();
+    const option = field(f.root, "Control Gear"); option.checked = true; await option.emit("change"); await f.picker.install();
+    assert(f.calls.length === 2); await f.picker.preview(); await f.picker.install();
+    equal(f.calls[3].slice(2), ["base", "reclaimer-cockpit"]);
+    equal(f.calls[3][1], { ...f.calls[2][1], confirmed: true }); equal(f.calls[3][1].actionIds, ["gear"]);
+    assert(warning.includes("Default") && warning.includes("Controles vinculados: 1") && f.installed);
+  });
+  await test("wrong template preview invalidates a previous valid preview", async () => {
+    const f = setup(); await f.picker.open("default"); await selectTemplate(f); await f.picker.preview();
+    const preview = f.client.preview; f.client.preview = (payload, revision) => preview(payload, revision, "reclaimer");
+    await rejects(() => f.picker.preview(), "ámbito"); await f.picker.install();
+    assert(!f.installed && button(f.root, "INCORPORAR PLANTILLA").disabled);
   });
   await test("text version 2 is explicit and numeric version 1 unchanged", async () => {
     const r = registry.createWidgetRegistry(), w = fixture().profile.screens[0].widgets[2];

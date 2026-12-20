@@ -62,6 +62,6 @@ export const manualDataDisplay = Object.freeze({
     form.append(saveButton, reloadButton);
     ui.listen(form, "submit", (event) => { event.preventDefault(); void save(); });
     render(session.snapshot().datum);
-    return {};
+    return { get dirty() { return dirty; } };
   },
 });

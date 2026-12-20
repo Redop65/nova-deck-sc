@@ -1,4 +1,8 @@
 import { planLayout } from "./layout-renderer.js";
+import { createWidgetRegistry } from "./registry.js";
+import { defaults, validateWarning } from "./warning-engine.js";
+
+const registered = new Set(createWidgetRegistry().catalogue().map(type => type.kind));
 
 export const designerVariants = Object.freeze(["phone-portrait", "phone-landscape", "tablet-portrait", "tablet-landscape", "desktop"]);
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -32,9 +36,11 @@ export function createDesignerDraft(snapshot, { makeId = identifier } = {}) {
     return Object.fromEntries(designerVariants.map((variant) => [variant, { columns: variant === "phone-portrait" ? 4 : variant === "tablet-portrait" ? 8 : 12, rows: 12, items: [] }]));
   }
   function newConfig(kind) {
+    if (kind === "master-warning") return { title: "MASTER WARNING", description: "", priority: "auto", ...defaults };
     if (kind === "action-group") return { title: "Controles", description: "", actions: [] };
     if (kind === "operations-checklist") return { title: "Operaciones", description: "", steps: [{ id: makeId("step"), label: "Primer paso" }] };
-    return { label: "Dato manual", description: "", unit: "", precision: 2, minimum: null, maximum: null };
+    if (kind === "manual-data-display") return { label: "Dato manual", description: "", unit: "", precision: 2, minimum: null, maximum: null };
+    return { title: types.get(kind).name, description: "" };
   }
   function addToLayouts(s, w) {
     // Work on a copy: a failure in the fifth variant cannot leave a partial draft.
@@ -60,6 +66,9 @@ export function createDesignerDraft(snapshot, { makeId = identifier } = {}) {
         if (!type || !(type.supportedVersions || [type.version]).includes(w.version)) { result.push(`${w.id}: tipo o versión no soportado`); continue; }
         if (!c || typeof c !== "object" || Array.isArray(c)) { result.push(`${w.id}: configuración inválida; elimina y recrea este widget`); continue; }
         const title = c.title || c.label;
+        if (w.kind === "master-warning") {
+          try { validateWarning(c); } catch (error) { result.push(w.id + ": " + error.message); }
+        }
         if (typeof title !== "string" || !title.trim()) result.push(`${w.id}: nombre vacío o inválido`);
         if (w.kind === "action-group" && (!Array.isArray(c.actions) || !c.actions.length)) result.push(`${w.id}: selecciona al menos una acción DECK`);
         if (w.kind === "operations-checklist" && (!Array.isArray(c.steps) || !c.steps.length || c.steps.some((step) => typeof step?.label !== "string" || !step.label.trim()) || new Set(c.steps.map((step) => step?.id)).size !== c.steps.length)) result.push(`${w.id}: pasos vacíos o duplicados`);
@@ -103,7 +112,7 @@ export function createDesignerDraft(snapshot, { makeId = identifier } = {}) {
     setInitial(id) { if (id) screen(id); profile.initialScreenId = id || null; },
     addWidget(sid, kind) {
       const s = screen(sid), type = types.get(kind);
-      if (!type || !["action-group", "operations-checklist", "manual-data-display"].includes(kind)) throw new Error("Tipo no registrado en código.");
+      if (!type || !registered.has(kind)) throw new Error("Tipo no registrado en código.");
       if (s.widgets.length >= 100) throw new Error("Máximo 100 widgets por pantalla.");
       return addToLayouts(s, { id: makeId("widget"), kind, version: type.version, config: newConfig(kind), visual: { accent: "theme", presentation: "standard" } });
     },
@@ -117,7 +126,7 @@ export function createDesignerDraft(snapshot, { makeId = identifier } = {}) {
     updateWidget(sid, wid, config, visual) { const w = widget(sid, wid); w.config = clone(config); if (visual) w.visual = clone(visual); },
     changeKind(sid, wid, kind) {
       const w = widget(sid, wid), type = types.get(kind);
-      if (!type || !["action-group", "operations-checklist", "manual-data-display"].includes(kind)) throw new Error("Tipo no registrado en código.");
+      if (!type || !registered.has(kind)) throw new Error("Tipo no registrado en código.");
       if (w.kind === kind) return;
       const name = w.config?.title || w.config?.label, description = w.config?.description;
       w.kind = kind; w.version = type.version; w.config = newConfig(kind);

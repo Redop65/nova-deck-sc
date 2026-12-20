@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA • Telemetría</title><link rel="stylesheet" href="panel.css"><script src="panel.js" defer></script>
+</head><body>
+<main>
+<header><div class="brand"><svg width="39" height="31" viewBox="0 0 44 34" fill="none" aria-hidden="true"><path d="M2 30 12 4l14 26 10-26M20 4l7 12 5-12M34 30l7-18" stroke="currentColor" stroke-width="4"/></svg>NOVA</div><span class="sep">DECK &nbsp;/&nbsp; 7A</span><div id="source">INICIANDO</div><small>SOLO LECTURA</small></header>
+<div class="title"><div><p>DIAGNÓSTICO DE ENLACE</p><h1>Telemetría</h1></div><div role="status" id="status">Conectando</div></div>
+<div class="strip" id="note">Esperando la primera muestra del servicio local.</div>
+<section class="top">
+<article><h2><span>01</span> Flujo gRPC</h2>
+<div class="rate"><strong id="hz">—</strong> Hz <small id="age">—</small></div>
+<canvas width="640" height="110" id="graph" aria-label="Frecuencia de los últimos 20 segundos"></canvas>
+<div class="pair"><div>Secuencia<b id="seq">—</b></div><div>Recibidas<b id="total">—</b></div><div>Intentos<b id="attempts">—</b></div></div>
+</article>
+<article><h2><span>02</span> Estado de vuelo</h2><h3 id="ship">Sin datos de nave</h3><p id="mode">—</p>
+<div class="flight"><span>Velocidad<b id="speed">—</b></span><span>Tren<b id="gear">—</b></span><span>Luces<b id="lights">—</b></span></div>
+<div id="levels"></div></article>
+</section>
+<section class="bottom"><article><h2><span>03</span> Rendimiento</h2><div id="stats"></div></article>
+<article><h2><span>04</span> Compatibilidad con NOVA</h2><div id="actions">Esperando catálogo</div><div id="profiles"></div></article></section>
+<footer><span id="endpoint">NOVA / LOCAL</span><span>SC ▸ TELEMETRY V1</span></footer>
+</main></body></html>

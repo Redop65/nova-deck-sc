@@ -1,9 +1,11 @@
 import { actionGroup } from "./action-group.js";
 import { operationsChecklist } from "./operations-checklist.js";
 import { manualDataDisplay } from "./manual-data-display.js";
+import { instruments } from "./instruments.js";
+import { masterWarning } from "./master-warning.js";
 
 // Explicit registrations only: JSON cannot choose an import, factory or HTML.
-export function createWidgetRegistry(types = [actionGroup, operationsChecklist, manualDataDisplay]) {
+export function createWidgetRegistry(types = [actionGroup, operationsChecklist, manualDataDisplay, ...instruments, masterWarning]) {
   const registered = new Map();
   for (const type of types) {
     if (registered.has(type.kind)) throw new Error(`Widget duplicado: ${type.kind}`);

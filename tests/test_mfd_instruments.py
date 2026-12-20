@@ -1,0 +1,149 @@
+"""Native 7B instruments: isolated fixtures, no game or external transport."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from app.mfd.models import LAYOUTS
+from app.mfd.telemetry import summary
+from app.mfd.widgets import INSTRUMENTS
+from tests.test_mfd_designer import URL, confirmed, draft
+from tests.test_mfd_telemetry import PATH, local_client, sample, stub
+from tests.test_mfd_widgets import data_url, revision, seed, snapshot
+from tools.preview import isolated_preview
+
+
+def test_demo_screen_is_only_seeded_in_temp_and_valid_for_all_devices(tmp_path):
+    with isolated_preview(tmp_path / "instrument-demo", instruments=True) as app, local_client(app) as client:
+        assert app.state.force_test_mode
+        assert app.state.mfd.store.paths["mfd"].parent == tmp_path / "instrument-demo"
+        assert client.get("/api/mfd/profiles/default/screens").json()["initialScreenId"] == "instruments"
+        body, headers = draft(client)
+        assert client.post(URL + "/validate", headers=headers, json=body).status_code == 200
+        runtime = client.get("/api/mfd/profiles/default/screens/instruments/runtime").json()
+        assert {widget["kind"] for widget in runtime["widgets"] if widget["valid"]} == set(INSTRUMENTS)
+        assert len(client.get("/api/mfd/profiles/default/screens/overview/runtime").json()["widgets"]) == 3
+
+
+def screen():
+    widgets = [{"id": f"inst-{i}", "kind": kind, "version": 1, "config": {"title": name}}
+               for i, (kind, (name, _, _)) in enumerate(INSTRUMENTS.items())]
+    return {"id": "cockpit", "name": "Instruments", "widgets": widgets,
+            "layouts": {v: {"columns": 12, "rows": 48, "items": [
+                {"widgetId": w["id"], "x": 0, "y": i * 8, "width": 4, "height": 7}
+                for i, w in enumerate(widgets)]} for v in LAYOUTS}}
+
+
+def test_save_move_resize_export_restore_no_operational_data(app_factory, monkeypatch):
+    app = app_factory()
+    seed(app)
+    initial = snapshot(app)
+    with local_client(app) as client, monkeypatch.context() as guard:
+        for method in ("execute", "cancel", "set_afk"):
+            guard.setattr(app.state.actions, method, lambda *a, **kw: pytest.fail("unexpected action"))
+        other = client.get("/api/mfd/designer/profiles/vulture").json()["profile"]
+        body, headers = draft(client)
+        body["profile"]["screens"].append(screen())
+        saved = confirmed(client, body, headers)
+        assert (app.state.backup.store.backups_dir / saved["local_backup"]).is_file()
+        layout = saved["profile"]["screens"][-1]["layouts"]
+        body, headers = draft(client)
+        body["profile"]["screens"][-1]["layouts"]["desktop"]["items"][0].update(x=1, width=6, height=5)
+        updated = confirmed(client, body, headers)["profile"]["screens"][-1]
+        assert updated["layouts"]["desktop"] != layout["desktop"]
+        for variant in set(LAYOUTS) - {"desktop"}:
+            assert updated["layouts"][variant] == layout[variant]
+        assert client.get("/api/mfd/designer/profiles/vulture").json()["profile"] == other
+        runtime = client.get("/api/mfd/profiles/default/screens/cockpit/runtime").json()
+        assert len(runtime["widgets"]) == 6
+        for widget in runtime["widgets"]:
+            assert widget["valid"] and widget["capabilities"] == ["read-telemetry"]
+            assert "actions" not in widget and "datum" not in widget
+            path = data_url(widget["id"], screen="cockpit")
+            assert client.get(path).status_code == 422
+            assert client.put(path, headers=revision(client), json={"value": 0}).status_code == 422
+        assert all(snapshot(app)[k] == initial[k] for k in ("buttons", "settings", "mfd-data"))
+        backup = client.get("/api/backup/export").json()
+        assert "receivedAt" not in json.dumps(backup)
+        body, headers = draft(client)
+        body["profile"]["screens"].pop()
+        confirmed(client, body, headers)
+        assert client.post("/api/backup/import", headers=revision(client), json=backup).status_code == 200
+        assert client.get(URL).json()["profile"]["screens"][-1] == updated
+
+
+@pytest.mark.parametrize("fault", ["actions", "source", "passphrase", "value", "endpoint", "size", "version"])
+def test_reject_invalid_draft_without_overwriting(app_factory, fault):
+    app = app_factory()
+    seed(app)
+    initial = snapshot(app)
+    with local_client(app) as client:
+        body, headers = draft(client)
+        candidate = screen()
+        if fault == "size":
+            candidate["layouts"]["tablet-portrait"]["items"][1]["width"] = 2
+        elif fault == "version":
+            candidate["widgets"][2]["version"] = 2
+        else:
+            candidate["widgets"][0]["config"][fault] = "invalid"
+        body["profile"]["screens"].append(candidate)
+        assert client.put(URL, headers=headers, json=body).status_code == 422
+        assert snapshot(app) == initial
+
+
+def test_selective_request_is_deduplicated_and_never_reads_arbitrary_paths(app_factory, monkeypatch):
+    app = app_factory()
+    calls = stub(app, monkeypatch)
+    with local_client(app) as client:
+        result = client.get(PATH, params={"instrument": ["telemetry-flight"] * 2}).json()
+        assert list(result["instruments"]) == ["telemetry-flight"]
+        assert result["instruments"]["telemetry-flight"]["speed"] == 0
+        assert "private" not in json.dumps(result) and "fake-secret" not in json.dumps(result)
+        assert client.get(PATH, params={"instrument": "data.ship"}).status_code == 422
+        assert client.get(PATH, params={"instrument": ["telemetry-ship"] * 7}).status_code == 422
+        assert len(calls) == 1
+
+
+def test_local_only_metadata_and_no_leak_when_stale():
+    view = sample()
+    view["data"].update(law="private", crime=1, destination="private", alerts={"cool": "MAJOR_ON"},
+                        vitals={"health": 88, "extra": "fake-secret"}, faces=[0, 42])
+    service = SimpleNamespace(snapshot=lambda: view)
+    public = summary(service, INSTRUMENTS)
+    assert "private" not in json.dumps(public) and "fake-secret" not in json.dumps(public)
+    panels = summary(service, INSTRUMENTS, local=True)["instruments"]
+    assert panels["telemetry-quantum"]["destination"] == "private"
+    assert panels["telemetry-pilot"]["place"] == ["private"]
+    assert panels["telemetry-engineering"]["alerts"]["cool"] == "MAJOR_ON"
+    assert panels["telemetry-ship"]["faces"] == [0, 42]
+    assert "fake-secret" not in json.dumps(panels)
+    view.update(age=3000)
+    assert "instruments" not in summary(service, INSTRUMENTS, local=True)
+
+
+@pytest.mark.parametrize("scene", ["vuelo", "quantum", "hangar", "alerta", "a_pie"])
+def test_real_7b_mapping_with_synthetic_frames(scene):
+    pytest.importorskip("grpc")
+    pytest.importorskip("google.protobuf")
+    sim = pytest.importorskip("NOVA_7B.sim")
+    from app.services.telemetry import TelemetryService, _make_reader
+    service = TelemetryService("demo")
+    service._reader = reader = _make_reader(True)
+    reader.process(sim.frame(0, scene))
+    reader.process(sim.frame(20, scene))
+    panels = summary(service, INSTRUMENTS, local=True)["instruments"]
+    assert panels["telemetry-pilot"]["vitals"]["oxygen"] == 98
+    assert panels["telemetry-diagnostics"]["total"] == 2
+    if scene == "quantum":
+        assert panels["telemetry-quantum"]["progress"] > 0
+        assert panels["telemetry-ship"]["faces"] == [0] * 4
+    elif scene == "alerta":
+        assert panels["telemetry-engineering"]["alerts"]["cool"] == "MAJOR_FLASHING"
+        assert panels["telemetry-engineering"]["power"]["coolers"] is False
+    elif scene == "a_pie":
+        assert panels["telemetry-flight"]["speed"] is None
+        assert panels["telemetry-pilot"]["motion"] == "ON_FOOT"
+    elif scene == "hangar":
+        assert panels["telemetry-flight"]["speed"] == 0
+    else:
+        assert panels["telemetry-flight"]["speed"] > 0

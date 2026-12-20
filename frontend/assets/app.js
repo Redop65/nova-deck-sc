@@ -73,6 +73,9 @@ const shell = createModeShell({
     const { createWidgetHost } = await import("./mfd/host.js");
     const { createMfdDesigner } = await import("./mfd/designer.js");
     const { createTemplatePicker } = await import("./mfd/template-picker.js");
+    const telemetry = await import("./mfd/telemetry.js").then(({ createTelemetryStrip }) =>
+      createTelemetryStrip({ root: document.querySelector("#mfd-telemetry"), notice: document.querySelector("#mfd-no-feed"),
+        document, read: mfdClient.readTelemetry })).catch(() => null);
     let mfdView;
     let designer;
     const templates = createTemplatePicker({ root: document.querySelector("#mfd-template-picker"), document,
@@ -86,6 +89,7 @@ const shell = createModeShell({
     widgetHost = createWidgetHost({
       root: document.querySelector("#mfd-widget-grid"), empty: document.querySelector("#mfd-empty"),
       summary: document.querySelector("#mfd-widget-summary"), document, ...mfdClient,
+      subscribeTelemetry: telemetry?.subscribe,
       execute: (reference, options) => actionClient.execute(reference, options),
       executionContext: () => ({ testMode: state.forceTestMode || testToggle.checked,
         editing: state.deckEditMode || deck.editing, preview: state.forceTestMode }),
@@ -94,6 +98,7 @@ const shell = createModeShell({
     });
     mfdView = createMfdView({
       root: document.querySelector("#mfd-view"), profileSelect: document.querySelector("#mfd-profile-select"),
+      followSelect: document.querySelector("#mfd-follow"), shipStatus: document.querySelector("#mfd-detected-ship"),
       screenSelect: document.querySelector("#mfd-screen-select"), heading: document.querySelector("#mfd-screen-title"),
       profileName: document.querySelector("#mfd-profile-name"), navigation, getProfiles: () => state.profiles,
       getDefaultProfile: () => state.activeProfile, onError, document,
@@ -103,7 +108,7 @@ const shell = createModeShell({
       workspace: document.querySelector("#mfd-workspace"), retry: document.querySelector("#mfd-retry"), chooseLayout: chooseMfdLayout,
       getViewport: () => ({ width: window.visualViewport?.width || window.innerWidth, height: window.visualViewport?.height || window.innerHeight }),
       subscribeResize: (callback) => { window.addEventListener("resize", callback); window.visualViewport?.addEventListener("resize", callback); },
-      widgetHost,
+      widgetHost, telemetry,
       designer, designOpen: document.querySelector("#mfd-design-open"), runtimeRoot: document.querySelector("#mfd-runtime-view"),
     });
     return mfdView;

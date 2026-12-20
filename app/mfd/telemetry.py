@@ -1,0 +1,157 @@
+"""Small, non-persistent projection for the original MFD runtime."""
+from datetime import datetime, timezone
+from ipaddress import ip_address, ip_network
+import math
+
+from fastapi import Request
+
+from app.mfd.cockpits import ship_id
+from app.mfd.widgets import INSTRUMENTS
+
+
+_PRIVATE = tuple(map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")))
+_STATES = {"STARTING", "CONNECTING", "OFFLINE", "STALE", "LIMIT", "AUTH",
+           "SCHEMA", "UNAVAILABLE", "STOPPED", "ERROR", "LIVE"}
+_DRIVE = {"OFF", "IDLE", "ALIGNING", "TRAVELING", "COOLDOWN"}
+_EMPTY = {"source": "NONE", "status": "UNAVAILABLE", "data": {}}
+
+
+def _local(address: str, lan: bool) -> bool:
+    ip = ip_address(address)
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback or (lan and any(ip in block for block in _PRIVATE))
+
+
+def available(request: Request) -> bool:
+    """Never authorize by Host alone. The panel has no device login."""
+    state = request.app.state
+    if not state.telemetry.enabled or not request.client:
+        return False
+    try:
+        if not _local(request.client.host, state.telemetry_lan):
+            return False
+        host = request.url.hostname
+        if host != "localhost" and not _local(host, state.telemetry_lan):
+            return False
+        if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            return False
+        origin = request.headers.get("origin")
+        return origin is None or origin == f"{request.url.scheme}://{request.url.netloc}"
+    except ValueError:
+        return False
+
+
+def loopback(request: Request) -> bool:
+    # available() has already validated the peer. Location stays on the PC.
+    return _local(request.client.host, False)
+
+
+def _number(value):
+    if type(value) in (int, float) and math.isfinite(value):
+        return value
+    return None
+
+
+def _flag(value):
+    return value if isinstance(value, bool) else None
+
+
+def _choice(value, allowed):
+    return value if isinstance(value, str) and value in allowed else None
+
+
+def _text(value):
+    return value[:88] if isinstance(value, str) and value.isprintable() else None
+
+
+def _numbers(data, keys):
+    return {key: _number(data.get(key)) for key in keys}
+
+
+def _section(data, key):
+    section = data.get(key)
+    return section if isinstance(section, dict) else {}
+
+
+def _instrument(kind, data, view, local):
+    # Explicit per-instrument lists. No profile matches, identifiers, ship names,
+    # secrets, raw frames or user-selected field paths.
+    if kind == "telemetry-flight":
+        values = _numbers(data, ("speed", "heading", "vs", "alt", "radar", "g", "gmax", "boost"))
+        for key in ("gear", "vtol"):
+            values[key] = _choice(data.get(key), {"RETRACTED", "DEPLOYING", "DEPLOYED", "RETRACTING"})
+        values["lights"] = _flag(data.get("lights"))
+    elif kind == "telemetry-ship":
+        values = _numbers(data, ("health", "shields", "h2", "qt"))
+        faces = data.get("faces")
+        if isinstance(faces, list) and len(faces) in (1, 2, 4):
+            values["faces"] = [_number(face) for face in faces]
+        values["doors"] = _choice(data.get("doors"), {"OPENED", "CLOSED"})
+        values["locks"] = _choice(data.get("locks"), {"UNLOCKED", "LOCKED"})
+        values["master"] = _choice(data.get("master"), {"NAVIGATION", "SCM", "STEALTH"})
+    elif kind == "telemetry-engineering":
+        power = _section(data, "power")
+        alerts = _section(data, "alerts")
+        states = {"NOMINAL", "OFF", "MINOR_FLASHING", "MINOR_ON", "MAJOR_FLASHING", "MAJOR_ON"}
+        values = {
+            "power": {k: _flag(power.get(k)) for k in ("powerplants", "engines", "weapons", "coolers",
+                      "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters")},
+            "alerts": {k: _choice(alerts.get(k), states) for k in
+                       ("pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl")},
+        }
+    elif kind == "telemetry-quantum":
+        values = _numbers(data, ("eta", "distance", "progress", "spool", "calibration", "qt"))
+        values["drive"] = _choice(data.get("drive"), _DRIVE)
+        if local:
+            values["destination"] = _text(data.get("destination"))
+    elif kind == "telemetry-pilot":
+        values = _numbers(data, ("pulse", "temp", "pressure", "gravity", "ambient"))
+        values["vitals"] = _numbers(_section(data, "vitals"), ("health", "oxygen", "hunger", "thirst"))
+        values["motion"] = _choice(data.get("motion"), {"ON_FOOT", "EVA", "SEATED"})
+        values["air"] = _flag(data.get("air"))
+        values["safe"] = _flag(data.get("safe"))
+        if local:
+            values.update(law=_text(data.get("law")), crime=_number(data.get("crime")))
+    elif kind == "telemetry-diagnostics":
+        values = _numbers(data, ("fps", "server", "ping", "loss", "cpu", "gpu", "render", "vram", "budget"))
+        values.update(_numbers(view, ("age", "hz", "total", "count")))
+    else:
+        return {}
+    if local and kind in ("telemetry-quantum", "telemetry-pilot"):
+        place = data.get("place")
+        if isinstance(place, list):
+            values["place"] = [name for part in place[:8] if (name := _text(part))]
+    return values
+
+
+def summary(service, instruments=(), *, local=False) -> dict:
+    """Allow only fields actually displayed. Never forward a frame or SDK error."""
+    try:
+        view = service.snapshot()
+        source, status = view["source"], view["status"]
+        if source not in {"DEMO", "SC"} or status not in _STATES:
+            return _EMPTY
+        result = {"source": source, "status": status, "data": {}}
+        if status != "LIVE":
+            return result
+        age = _number(view["age"])
+        if age is None or not 0 <= age < 3000:
+            return {**result, "status": "STALE"}
+        received = datetime.fromisoformat(view["receivedAt"])
+        if received.tzinfo is None:
+            return _EMPTY
+        data = view["data"]
+        model = ship_id(data.get("ship"))
+        if model and data.get("motion") not in ("ON_FOOT", "EVA"):
+            result["shipId"] = model
+        values = {key: _number(data.get(key)) for key in ("speed", "shields", "pulse", "fps")}
+        values["engines"] = _flag(_section(data, "power").get("engines"))
+        values["drive"] = _choice(data.get("drive"), _DRIVE)
+        if instruments:
+            result["instruments"] = {kind: _instrument(kind, data, view, local)
+                                     for kind in dict.fromkeys(instruments) if kind in INSTRUMENTS}
+        return {**result, "age": age, "receivedAt": received.astimezone(timezone.utc).isoformat(), "data": values}
+    except Exception:
+        # Isolate reader failures from manual widgets and from the request log.
+        return _EMPTY

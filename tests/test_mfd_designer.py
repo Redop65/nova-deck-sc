@@ -53,7 +53,8 @@ def test_catalogue_snapshot_is_scoped_secret_free_and_inert(app_factory, monkeyp
         result = client.get(URL)
         assert result.headers["ETag"] == result.json()["revision"]
         assert result.headers["Cache-Control"] == "no-store"
-        assert len(result.json()["types"]) == 3
+        assert len(result.json()["types"]) == 10
+        assert sum(t["dataSource"] == "telemetry" for t in result.json()["types"]) == 7
         assert all(a["profile_id"] == "default" for a in result.json()["actions"])
         assert "password" not in result.text and '"keys"' not in result.text
         body, headers = draft(client)

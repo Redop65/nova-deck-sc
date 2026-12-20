@@ -1,4 +1,4 @@
-"""Read/write configuration routes only; no actions or shared navigation state."""
+"""MFD configuration and read-only runtime routes; no actions or shared navigation."""
 import asyncio
 import json
 import logging
@@ -11,8 +11,10 @@ from app.backup import BackupError
 from app.mfd.models import DocumentError
 from app.mfd.service import MfdService
 from app.mfd.runtime import WidgetRuntime
+from app.mfd import telemetry
+from app.mfd.cockpits import installed_cockpits
 from app.mfd.designer import DesignerService, ConfirmationRequired
-from app.mfd.templates.service import TemplateService, TemplateConfirmationRequired
+from app.mfd.templates.service import TEMPLATES, TemplateService, TemplateConfirmationRequired
 
 LIMIT = 2 * 1024 * 1024
 LOGGER = logging.getLogger("nova_deck")
@@ -105,14 +107,32 @@ def install_mfd_api(app):
         response.headers["Cache-Control"] = "no-store"
         return result
 
+    @router.get("/telemetry")
+    async def read_telemetry(request: Request):
+        # The reader belongs to the event loop. No configuration lock or revision.
+        headers = {"Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "same-origin"}
+        if not telemetry.available(request):
+            raise HTTPException(404, "Telemetría no disponible.", headers=headers)
+        kinds = request.query_params.getlist("instrument")
+        if len(kinds) > len(telemetry.INSTRUMENTS) or any(k not in telemetry.INSTRUMENTS for k in kinds):
+            raise HTTPException(422, "Instrumento desconocido o lista demasiado larga.", headers=headers)
+        snapshot = telemetry.summary(request.app.state.telemetry, kinds, local=telemetry.loopback(request))
+        return JSONResponse(snapshot, headers=headers)
+
     @router.get("/profiles/{profile_id}/screens")
-    def screens(profile_id: str, response: Response):
+    def screens(profile_id: str, request: Request, response: Response):
         with service.store.locked():
             if profile_id not in service.profile_ids():
                 raise HTTPException(404, "Perfil DECK no encontrado")
             data, status = service.read("mfd")
             selected = next((profile for profile in data["profiles"] if profile["id"] == profile_id), {"screens": []})
-            return respond(response, {"ok": True, "profileId": profile_id, "screens": selected["screens"], "initialScreenId": selected.get("initialScreenId"), "status": status, "documentRevision": data["revision"]})
+            payload = {"ok": True, "profileId": profile_id, "screens": selected["screens"],
+                       "initialScreenId": selected.get("initialScreenId"), "status": status,
+                       "documentRevision": data["revision"]}
+            if telemetry.available(request):
+                payload["telemetryAvailable"] = True
+                payload["cockpits"] = installed_cockpits(data["profiles"])
+            return respond(response, payload)
 
     @router.get("/profiles/{profile_id}/screens/{screen_id}")
     def screen(profile_id: str, screen_id: str, response: Response):
@@ -197,17 +217,21 @@ def install_mfd_api(app):
     def template_catalogue(response: Response):
         return widget_response(response, templates.catalogue())
 
-    @router.post("/templates/reclaimer/preview")
-    async def template_preview(request: Request, response: Response):
+    async def template_request(template_id, request, operation):
+        if template_id not in TEMPLATES:
+            raise HTTPException(404, "Plantilla MFD desconocida.")
         payload = await local_document(request)
-        result = await asyncio.to_thread(templates.preview, payload, request.headers.get("If-Match"))
+        return await asyncio.to_thread(operation, payload, request.headers.get("If-Match"), template_id)
+
+    @router.post("/templates/{template_id}/preview")
+    async def template_preview(template_id: str, request: Request, response: Response):
+        result = await template_request(template_id, request, templates.preview)
         return widget_response(response, result)
 
-    @router.put("/templates/reclaimer")
-    async def template_install(request: Request, response: Response):
-        payload = await local_document(request)
+    @router.put("/templates/{template_id}")
+    async def template_install(template_id: str, request: Request, response: Response):
         try:
-            result = await asyncio.to_thread(templates.install, payload, request.headers.get("If-Match"))
+            result = await template_request(template_id, request, templates.install)
             return widget_response(response, result)
         except TemplateConfirmationRequired as exc:
             raise HTTPException(409, str(exc)) from exc
