@@ -13,6 +13,21 @@ function dial(parent, label) {
   return face;
 }
 
+// Fit the reading within its own SVG slot, without measuring layout per frame.
+function readout(face, number, x, unit, min, max) {
+  const value = svg(face, "text", { x, y: 5, class: x ? "heading" : "reading" });
+  const caption = svg(face, "text", { x, y: x ? 21 : 19 });
+  return raw => {
+    const valid = Number.isFinite(raw) && raw >= min && raw <= max;
+    const kilo = valid && Math.abs(raw) >= 10000;
+    const text = valid ? number(kilo ? raw / 1000 : raw) : "—";
+    value.textContent = text;
+    caption.textContent = valid ? (kilo ? "k" : "") + unit : "";
+    if (x) value.style.fontSize = Math.min(12, 80 / text.length) + "px";
+    else value.setAttribute("font-size", Math.min(24, 115 / text.length));
+  };
+}
+
 export function compass(parent, number) {
   const face = dial(parent, "Velocidad y rumbo");
   const rose = svg(face, "g");
@@ -23,27 +38,23 @@ export function compass(parent, number) {
   const points = ["N", "E", "S", "O"].map(point => svg(rose, "text", { y: 3 }, point));
   svg(face, "path", { d: "M-5 -79H5L0 -70Z" });
   svg(face, "text", { y: -24 }, "VELOCIDAD");
-  const speed = svg(face, "text", { class: "reading", y: 5 });
-  svg(face, "text", { y: 19 }, "m/s");
+  const speed = readout(face, number, 0, "m/s", 0, 1e9);
   const heading = svg(face, "text", { y: 36, class: "heading" });
-  const sides = ["RADAR", "VERTICAL"].map((title, i) => {
-    const x = i ? 112 : -112;
-    svg(face, "text", { x, y: -16 }, title);
-    svg(face, "text", { x, y: 21 }, i ? "m/s" : "m");
-    return svg(face, "text", { x, y: 5, class: "heading" });
-  });
+  svg(face, "text", { x: -112, y: -16 }, "RADAR");
+  svg(face, "text", { x: 112, y: -16 }, "VERTICAL");
+  const radar = readout(face, number, -112, "m", 0, 10_000_000);
+  const vertical = readout(face, number, 112, "m/s", -1e9, 1e9);
   return data => {
-    const angle = Number.isFinite(data.heading) ? data.heading : null;
+    const angle = Number.isFinite(data.heading) && data.heading >= 0 && data.heading <= 360 ? data.heading : null;
     rose.setAttribute("transform", `rotate(${-(angle ?? 0)})`);
     points.forEach((p, i) => {
       p.setAttribute("visibility", angle === null ? "hidden" : "visible");
       p.setAttribute("transform", `rotate(${i * 90}) translate(0 -57) rotate(${(angle ?? 0) - i * 90})`);
     });
-    speed.textContent = number(data.speed);
-    speed.setAttribute("font-size", Math.min(24, 138 / speed.textContent.length));
+    speed(data.speed);
     heading.textContent = number(angle, "°");
-    sides[0].textContent = number(data.radar);
-    sides[1].textContent = number(data.vs);
+    radar(data.radar);
+    vertical(data.vs);
   };
 }
 
@@ -62,13 +73,13 @@ export function shields(parent, number) {
     const faces = Array.isArray(data.faces) ? data.faces : [];
     const span = 360 / (faces.length || 1) - 5;
     arcs.forEach((arc, i) => {
-      const value = faces[i];
+      const value = Number.isFinite(faces[i]) && faces[i] >= 0 && faces[i] <= 100 ? faces[i] : null;
       labels[i].title.textContent = faces.length === 1 && i === 0 ? "BURBUJA" : ["PROA", "POPA", "BABOR", "ESTRIBOR"][i];
       labels[i].value.textContent = number(value, "%");
-      const length = Number.isFinite(value) ? span * Math.min(100, Math.max(0, value)) / 100 : 0;
+      const length = value === null ? 0 : span * value / 100;
       arc.setAttribute("stroke-dasharray", `${length} ${360 - length}`);
       arc.setAttribute("stroke-dashoffset", length / 2);
-      arc.setAttribute("stroke", value < 25 ? "var(--state-error)" : "var(--cyan)");
+      arc.setAttribute("stroke", value !== null && value < 25 ? "var(--state-error)" : "var(--cyan)");
     });
   };
 }
@@ -80,7 +91,7 @@ export function frequency(parent) {
   const trace = svg(chart, "polyline", { class: "tick", "stroke-width": 2 });
   const samples = [];
   return data => {
-    if (!Number.isFinite(data.hz)) samples.length = 0;
+    if (!Number.isFinite(data.hz) || data.hz < 0 || data.hz > 1e9) samples.length = 0;
     else samples.push(data.hz);
     if (samples.length > 61) samples.shift();
     const max = Math.max(30, ...samples);

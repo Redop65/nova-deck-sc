@@ -121,6 +121,77 @@ def test_local_only_metadata_and_no_leak_when_stale():
     assert "instruments" not in summary(service, INSTRUMENTS, local=True)
 
 
+@pytest.mark.parametrize("bad", [3.4028234663852886e38, -1, float("nan"), float("inf"), 10**400, True])
+def test_bad_measurements_are_isolated_across_six_instruments(bad):
+    view = sample()
+    view["data"].update(radar=bad, vs=-13, shields=bad, faces=[bad, 0], qt=100,
+                        power={"coolers": False, "engines": 1}, alerts={"hit": "unknown"},
+                        eta=bad, distance=56_644_072_600, vitals={"oxygen": bad, "health": 100},
+                        ambient=-90, fps=bad, cpu=0)
+    result = summary(SimpleNamespace(snapshot=lambda: view), INSTRUMENTS)
+    panels = result["instruments"]
+    assert panels["telemetry-flight"]["radar"] is None
+    assert panels["telemetry-flight"]["vs"] == -13
+    assert panels["telemetry-ship"]["faces"] == [None, 0]
+    assert panels["telemetry-ship"]["shields"] is result["data"]["shields"] is None
+    engineering = panels["telemetry-engineering"]
+    assert engineering["power"]["coolers"] is False
+    assert engineering["power"]["engines"] is engineering["alerts"]["hit"] is None
+    assert panels["telemetry-quantum"]["eta"] is None
+    assert panels["telemetry-quantum"]["distance"] == 56_644_072_600
+    assert panels["telemetry-pilot"]["vitals"]["oxygen"] is None
+    assert panels["telemetry-pilot"]["ambient"] == -90
+    assert panels["telemetry-diagnostics"]["fps"] is result["data"]["fps"] is None
+    assert panels["telemetry-diagnostics"]["cpu"] == 0
+    json.dumps(result, allow_nan=False)
+
+
+def test_hull_b_quantum_invalid_radar_and_recovery():
+    sim = pytest.importorskip("NOVA_7B.sim")
+    from app.services.telemetry import TelemetryService, _make_reader
+    service = TelemetryService("demo")
+    service._reader = reader = _make_reader(True)
+    sentinel = 3.4028234663852886e38
+    for seq, (scene, radar) in enumerate([("quantum", sentinel), ("quantum", 1250),
+                                          ("vuelo", 90), ("hangar", 0)]):
+        frame = sim.frame(seq, scene)
+        state = frame.vehicle.state
+        state.name, state.class_name = "MISC Hull B", "MISC_Hull_B"
+        ins = state.flight.instruments
+        ins.radar_altitude = radar
+        ins.heading = 254.1
+        if scene == "quantum":
+            state.quantum_travel.remaining_distance_m = 56_644_072_600 - seq * 1_000_000
+            state.quantum_travel.eta_seconds = 207
+            ins.quantum_fuel = .794
+        reader.process(frame)
+        panels = summary(service, INSTRUMENTS, local=True)["instruments"]
+        flight = panels["telemetry-flight"]
+        assert flight["radar"] == (None if radar == sentinel else radar)
+        assert flight["heading"] == 254.1
+        if scene == "quantum":
+            assert flight["alt"] is None and flight["speed"] == 0
+            qt = panels["telemetry-quantum"]
+            assert qt["distance"] == pytest.approx(56_644_072_600 - seq * 1_000_000)
+            assert qt["eta"] == 207 and qt["qt"] == 79.4 and qt["drive"] == "TRAVELING"
+
+
+def test_invalid_samples_cannot_seed_progress_or_turn_into_zero():
+    sim = pytest.importorskip("NOVA_7B.sim")
+    from app.services.telemetry import _make_reader
+    reader = _make_reader(True)
+    for seq, distance in enumerate([3.4028234663852886e38, 1000, 500]):
+        frame = sim.frame(seq, "quantum")
+        state = frame.vehicle.state
+        state.quantum_travel.remaining_distance_m = distance
+        state.shields.level = -.00001
+        state.flight.instruments.heading = 3.4028234663852886e38
+        frame.actor.vitals.oxygen.max = 3.4028234663852886e38
+        reader.process(frame)
+        assert reader.data.get("progress") == [None, 0, 50][seq]
+        assert reader.data["shields"] is reader.data["heading"] is reader.data["vitals"]["oxygen"] is None
+
+
 @pytest.mark.parametrize("scene", ["vuelo", "quantum", "hangar", "alerta", "a_pie"])
 def test_real_7b_mapping_with_synthetic_frames(scene):
     pytest.importorskip("grpc")

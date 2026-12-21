@@ -53,8 +53,14 @@ def profiles(root):
         return []
 
 
-def number(v, factor=1):
-    return round(v * factor, 1) if math.isfinite(v) else None
+def number(v, factor=1, *, minimum=-1e15, maximum=1e15):
+    # Finite float sentinels aren't measurements. Check before scaling or
+    # rounding: a negative fraction must not become a real 0% warning.
+    if not math.isfinite(v) or not minimum <= v <= maximum:
+        return None
+    if factor == 100 and not 0 <= v <= 1:
+        return None
+    return round(v * factor, 1)
 
 
 def enum(obj, key, prefix):
@@ -71,11 +77,12 @@ def summarize(f):
     out = dict(seq=str(f.header.sequence), game=enum(g,'state','GAME_STATE_'), menu=g.menu_open)
     if g.HasField("debug"):
         debug = g.debug
-        out["fps"] = number(debug.fps)
+        out["fps"] = number(debug.fps, minimum=0)
         if debug.HasField("server"):
-            out["server"] = number(debug.server.fps)
+            out["server"] = number(debug.server.fps, minimum=0)
         if debug.HasField("network"):
-            out.update(ping=number(debug.network.ping_ms), loss=number(debug.network.packet_loss_percent))
+            out.update(ping=number(debug.network.ping_ms, minimum=0),
+                       loss=number(debug.network.packet_loss_percent, minimum=0, maximum=100))
     if f.actor.HasField("state"):
         a = f.actor.state
         out.update(motion=enum(a,"locomotion","ACTOR_LOCOMOTION_STATE_"),
@@ -90,7 +97,7 @@ def summarize(f):
         out["shields"] = number(s.shields.level,100)
     if s.flight.HasField("instruments"):
         i = s.flight.instruments
-        out.update(speed=number(i.speed), h2=number(i.hydrogen_fuel,100),
+        out.update(speed=number(i.speed, minimum=0), h2=number(i.hydrogen_fuel,100),
                    qt=number(i.quantum_fuel,100) if i.HasField('quantum_fuel') else None)
     for name in ('gear','vtol'):
         if s.flight.state.HasField(name):
@@ -99,7 +106,7 @@ def summarize(f):
         q = s.quantum_travel
         out["drive"] = enum(q,"state","QUANTUM_TRAVEL_STATE_")
         if q.HasField('eta_seconds'):
-            out['eta'] = number(q.eta_seconds)
+            out['eta'] = number(q.eta_seconds, minimum=0)
     return out
 
 

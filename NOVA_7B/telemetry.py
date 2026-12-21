@@ -1,5 +1,4 @@
 """Extiende el cliente de solo lectura de la fase 7A."""
-from math import isfinite
 from NOVA_7A.nova7a.link import Link, enum, number
 
 POWER = ('powerplants','engines','weapons','coolers','life_support','gravity_generators',
@@ -7,13 +6,13 @@ POWER = ('powerplants','engines','weapons','coolers','life_support','gravity_gen
 ANN = ('pwr','wpn','thr','shld','cool','qdrv','radr','prox','hit','misl')
 
 
-def optional(m, name):
-    return number(getattr(m, name)) if m.HasField(name) else None
+def optional(m, name, **limits):
+    return number(getattr(m, name), **limits) if m.HasField(name) else None
 
 
 def pct(m, key):
     gauge = getattr(m, key)
-    if m.HasField(key) and isfinite(gauge.max) and gauge.max > 0:
+    if m.HasField(key) and 0 < gauge.max <= 1e15 and 0 <= gauge.current <= gauge.max:
         return number(gauge.current / gauge.max, 100)
 
 
@@ -21,15 +20,15 @@ def extend(f, d):
     """Incluye solo instrumentos. Nunca expone el frame, identificadores o credenciales."""
     if f.game.HasField("debug"):
         g = f.game.debug
-        d.update(gpu=optional(g,'gpu_ms'), cpu=number(g.main_thread_ms), render=number(g.render_thread_ms),
-                 frame=number(g.frame_time_ms))
+        d.update(gpu=optional(g,'gpu_ms', minimum=0), cpu=number(g.main_thread_ms, minimum=0),
+                 render=number(g.render_thread_ms, minimum=0), frame=number(g.frame_time_ms, minimum=0))
         if g.HasField('vram'):
             d.update(vram=g.vram.used_mb, budget=g.vram.budget_mb)
         if g.HasField('server'):
             d.update(hitches=g.server.hitch_count)
     if f.actor.HasField('vitals'):
         v=f.actor.vitals
-        d.update(pulse=number(v.heart_rate), gravity=number(v.gravity), pressure=number(v.pressure),
+        d.update(pulse=number(v.heart_rate, minimum=0), gravity=number(v.gravity), pressure=number(v.pressure, minimum=0),
                  temp=number(v.body_temperature.current) if v.HasField('body_temperature') else None,
                  vitals={key:pct(v,key) for key in ('health','oxygen','hunger','thirst')})
     if f.actor.HasField('environment'):
@@ -60,8 +59,11 @@ def extend(f, d):
         d['landed']=s.flight.state.is_landed
     if s.flight.HasField('instruments'):
         i=s.flight.instruments
-        d.update(alt=optional(i,'altitude'), radar=number(i.radar_altitude), vs=number(i.vertical_speed_indicator),
-                 heading=number(i.heading%360), density=number(i.atmospheric_density))
+        # NOVA display guard, not a ship-specific range or a Quantum mode rule.
+        heading = number(i.heading, minimum=0, maximum=360)
+        d.update(alt=optional(i,'altitude'), radar=number(i.radar_altitude, minimum=0, maximum=10_000_000),
+                 vs=number(i.vertical_speed_indicator), heading=0 if heading == 360 else heading,
+                 density=number(i.atmospheric_density))
         if i.HasField('boost'):
             d.update(boost=number(i.boost.reserves,100), boosted=i.boost.engaged)
         if i.HasField('g_meter'):
@@ -69,7 +71,7 @@ def extend(f, d):
     if s.HasField('quantum_travel'):
         q=s.quantum_travel
         d.update(destination=q.destination.display_name[:88] or None,
-                 distance=optional(q,'remaining_distance_m'),spool=number(q.spool_ratio,100),
+                 distance=optional(q,'remaining_distance_m', minimum=0),spool=number(q.spool_ratio,100),
                  calibration=number(q.calibration_ratio,100))
 
 

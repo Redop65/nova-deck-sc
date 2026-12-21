@@ -2,7 +2,7 @@ import { compass, shields, frequency } from "./instrument-graphics.js";
 import { drive } from "./telemetry.js";
 
 const format = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
-const number = (value, unit = "") => Number.isFinite(value) ? format.format(value) + unit : "—";
+const number = (value, unit = "") => Number.isFinite(value) && Math.abs(value) <= 1e15 ? format.format(value) + unit : "—";
 const yes = value => value === true ? "Sí" : value === false ? "No" : "—";
 const on = value => value === true ? "ON" : value === false ? "OFF" : "—";
 const words = new Map(Object.entries({
@@ -18,7 +18,7 @@ const alarm = new Map(Object.entries({
 }));
 
 function duration(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > 1e9) return "—";
   const n = Math.ceil(seconds);
   return [Math.floor(n / 3600), Math.floor(n % 3600 / 60), n % 60].map(v => String(v).padStart(2, "0")).join(":");
 }
@@ -38,10 +38,11 @@ function createPanel(root, ui) {
       group.append(cell);
       updates.push(data => {
         const raw = typeof key === "function" ? key(data) : data[key];
-        const text = typeof raw === "string" && !unit ? raw : number(raw, unit);
+        const invalidBar = bar && (!Number.isFinite(raw) || raw < 0 || raw > 100);
+        const text = invalidBar ? "—" : typeof raw === "string" && !unit ? raw : number(raw, unit);
         if (value.textContent !== text) value.textContent = text;
         if (style === "alarms") cell.dataset.level = text;
-        if (bar) { bar.hidden = !Number.isFinite(raw); if (!bar.hidden) bar.value = raw; }
+        if (bar) { bar.hidden = invalidBar; if (!bar.hidden) bar.value = raw; }
       });
     }
     root.append(group);
@@ -77,7 +78,7 @@ function quantum({ grid }) {
   grid([["Destino", d => d.destination || "—"]], "hero");
   grid([["Ubicación", place]]);
   grid([["Motor", d => drive.get(d.drive) || "—"], ["Tiempo restante", d => duration(d.eta)],
-    ["Distancia", d => Number.isFinite(d.distance) ? d.distance / 1000 : null, " km"], ["Combustible", "qt", "%"]], "pairs");
+    ["Distancia", d => Number.isFinite(d.distance) && d.distance >= 0 && d.distance <= 1e15 ? d.distance / 1000 : null, " km"], ["Combustible", "qt", "%"]], "pairs");
   grid([["Avance calculado desde la primera lectura", "progress", "%"]]);
   grid([["Carga", "spool", "%"], ["Calibración", "calibration", "%"]], "pairs");
 }

@@ -1,7 +1,6 @@
 """Small, non-persistent projection for the original MFD runtime."""
 from datetime import datetime, timezone
 from ipaddress import ip_address, ip_network
-import math
 
 from fastapi import Request
 
@@ -47,8 +46,20 @@ def loopback(request: Request) -> bool:
     return _local(request.client.host, False)
 
 
-def _number(value):
-    if type(value) in (int, float) and math.isfinite(value):
+_PERCENT = {"health", "shields", "h2", "qt", "boost", "progress", "spool", "calibration",
+            "oxygen", "hunger", "thirst", "loss", "face"}
+_LIMITS = {
+    "radar": (0, 10_000_000), "heading": (0, 360), "speed": (0, 1e9), "vs": (-1e9, 1e9),
+    "alt": (-1e15, 1e15), "distance": (0, 1e15), "g": (-1e6, 1e6), "gmax": (-1e6, 1e6),
+    "gravity": (-1e6, 1e6), "temp": (-273.2, 1e6), "ambient": (-273.2, 1e6),
+    "total": (0, 1e15),
+}
+
+
+def _number(value, key):
+    # Also protect the MFD boundary when the optional reader is an older version.
+    low, high = (0, 100) if key in _PERCENT else _LIMITS.get(key, (0, 1e9))
+    if type(value) in (int, float) and low <= value <= high:
         return value
     return None
 
@@ -66,7 +77,7 @@ def _text(value):
 
 
 def _numbers(data, keys):
-    return {key: _number(data.get(key)) for key in keys}
+    return {key: _number(data.get(key), key) for key in keys}
 
 
 def _section(data, key):
@@ -86,7 +97,7 @@ def _instrument(kind, data, view, local):
         values = _numbers(data, ("health", "shields", "h2", "qt"))
         faces = data.get("faces")
         if isinstance(faces, list) and len(faces) in (1, 2, 4):
-            values["faces"] = [_number(face) for face in faces]
+            values["faces"] = [_number(face, "face") for face in faces]
         values["doors"] = _choice(data.get("doors"), {"OPENED", "CLOSED"})
         values["locks"] = _choice(data.get("locks"), {"UNLOCKED", "LOCKED"})
         values["master"] = _choice(data.get("master"), {"NAVIGATION", "SCM", "STEALTH"})
@@ -112,7 +123,7 @@ def _instrument(kind, data, view, local):
         values["air"] = _flag(data.get("air"))
         values["safe"] = _flag(data.get("safe"))
         if local:
-            values.update(law=_text(data.get("law")), crime=_number(data.get("crime")))
+            values.update(law=_text(data.get("law")), crime=_number(data.get("crime"), "crime"))
     elif kind == "telemetry-diagnostics":
         values = _numbers(data, ("fps", "server", "ping", "loss", "cpu", "gpu", "render", "vram", "budget"))
         values.update(_numbers(view, ("age", "hz", "total", "count")))
@@ -135,7 +146,7 @@ def summary(service, instruments=(), *, local=False) -> dict:
         result = {"source": source, "status": status, "data": {}}
         if status != "LIVE":
             return result
-        age = _number(view["age"])
+        age = _number(view["age"], "age")
         if age is None or not 0 <= age < 3000:
             return {**result, "status": "STALE"}
         received = datetime.fromisoformat(view["receivedAt"])
@@ -145,7 +156,7 @@ def summary(service, instruments=(), *, local=False) -> dict:
         model = ship_id(data.get("ship"))
         if model and data.get("motion") not in ("ON_FOOT", "EVA"):
             result["shipId"] = model
-        values = {key: _number(data.get(key)) for key in ("speed", "shields", "pulse", "fps")}
+        values = _numbers(data, ("speed", "shields", "pulse", "fps"))
         values["engines"] = _flag(_section(data, "power").get("engines"))
         values["drive"] = _choice(data.get("drive"), _DRIVE)
         if instruments:

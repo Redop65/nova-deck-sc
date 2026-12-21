@@ -3,6 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NOVA DECK — contratos inertes</title>
+<link rel="stylesheet" href="/assets/mfd-widgets.css">
 <style>body{background:#071017;color:#d7edf3;font:15px system-ui;margin:24px}pre{white-space:pre-wrap;line-height:1.6}a{color:#36d8ef}</style>
 <h1>Contratos JavaScript inertes</h1>
 <p>Sin app.js, llamadas API, teclado, OBS ni configuración personal. Solo módulos puros y dobles.</p>
@@ -19,6 +20,7 @@
   import * as deck from "/assets/views/deck.js";
   import * as mfd from "/assets/views/mfd.js";
   import * as telemetry from "/assets/mfd/telemetry.js";
+  import { instruments } from "/assets/mfd/instruments.js";
   import * as warnings from "/assets/mfd/warning-engine.js";
   import * as layout from "/assets/core/mfd-layout.js";
   import * as registry from "/assets/mfd/registry.js";
@@ -44,7 +46,7 @@
   try {
     const core = await runFrontendContracts({ api, actions, preferences, feedback, utils });
     const dual = await runDualModeContracts({ navigation, shell, deck, mfd });
-    const persistence = await runMfdContracts({ navigation, mfd, layout, telemetry, client, warnings });
+    const persistence = await runMfdContracts({ navigation, mfd, layout, telemetry, client, warnings, instruments });
     const widgets = await runWidgetContracts({ registry, host, renderer, session, manual, ui, client, api, actions, mfd, deck, navigation, layout });
     const design = await runDesignerContracts({ draftModule, designer, previewModule, designerClient, registry, mfd, navigation });
     const ship = await runShipContracts({ templateClient, templatePicker, designer, draftModule, registry, manual, previewModule, mfd, navigation });

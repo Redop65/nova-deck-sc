@@ -1,5 +1,5 @@
-// Inert MFD persistence/view contracts. All catalogues and DOM nodes are doubles.
-export async function runMfdContracts({ navigation, mfd, layout, telemetry, client, warnings }) {
+// Inert MFD contracts. The instrument tests use temporary SVG/DOM nodes.
+export async function runMfdContracts({ navigation, mfd, layout, telemetry, client, warnings, instruments }) {
   const cases = [];
   function assert(value, message = "assertion failed") { if (!value) throw Error(message); }
   function equal(a, b) { assert(JSON.stringify(a) === JSON.stringify(b), `${JSON.stringify(a)} != ${JSON.stringify(b)}`); }
@@ -122,6 +122,57 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
   }
   const live = { source: "DEMO", status: "LIVE", age: 10,
     data: { speed: 0, shields: 0, engines: false, drive: "TRAVELING", pulse: 76, fps: 60 } };
+  function instrumentCard(kind, check) {
+    const root = document.createElement("section");
+    root.style.width = "240px";
+    const ui = { header() {}, node: (tag, className = "", textContent = "") =>
+      Object.assign(document.createElement(tag), { className, textContent }) };
+    let receive;
+    document.body.append(root);
+    try {
+      instruments.find(i => i.kind === kind).mount({ root, widget: { kind, config: { title: kind } },
+        ui, alive: () => true, subscribeTelemetry: (_, cb) => { receive = cb; } });
+      check(root, data => receive({ source: "SC", label: "Conectado", data }));
+    } finally { root.remove(); }
+  }
+  await test("Hull B: radar never covers speed and recovers on the next valid sample", () => {
+    instrumentCard("telemetry-flight", (root, render) => {
+      const radar = root.querySelector('text[x="-112"][y="5"]');
+      const unit = root.querySelector('text[x="-112"][y="21"]');
+      for (const invalid of [null, -1, 10000001, 3.4028234663852886e38, Infinity, NaN]) {
+        render({ radar: invalid, speed: 0, heading: 254.1, vs: 0 });
+        equal([radar.textContent, unit.textContent, root.querySelector(".reading").textContent], ["—", "", "0"]);
+      }
+      for (const width of [240, 416, 768]) {
+        root.style.width = width + "px";
+        for (const [height, text, units] of [[0,"0","m"], [9999.9,"9.999,9","m"], [12500,"12,5","km"], [1e7,"10.000","km"]]) {
+          render({ radar: height, speed: 999999999, vs: -999999.9, heading: 254.1 });
+          equal([radar.textContent, unit.textContent], [text, units]);
+          for (const value of root.querySelectorAll('text[y="5"]')) {
+            const length = value.getComputedTextLength();
+            assert(length > 0 && length < (value.classList.contains("reading") ? 94 : 70), "reading outside dial slot: " + length);
+          }
+        }
+      }
+    });
+  });
+  await test("all six instruments isolate bad data without false low shields or an invalid chart", () => {
+    equal(instruments.length, 6);
+    for (const { kind } of instruments) instrumentCard(kind, (root, render) => {
+      const bad = 3.4028234663852886e38;
+      render({ hz: bad, eta: bad, distance: bad, boost: -1, qt: 101, shields: bad, faces: [null, 0],
+        vitals: { oxygen: bad }, pulse: bad, power: { engines: false }, alerts: { cool: "invalid" } });
+      assert(!/000\.000|Infinity|NaN/.test(root.textContent), kind);
+      assert([...root.querySelectorAll("progress")].every(bar => bar.hidden), kind);
+      if (kind === "telemetry-ship") {
+        const arcs = root.querySelectorAll(".shield-arc");
+        equal(arcs[0].getAttribute("stroke"), "var(--cyan)");
+        equal(arcs[1].getAttribute("stroke"), "var(--state-error)");
+      }
+      if (kind === "telemetry-diagnostics") equal(root.querySelector("polyline").getAttribute("points"), "");
+      if (kind === "telemetry-engineering") assert(root.textContent.includes("OFF"));
+    });
+  });
   await test("one request for repeated instruments, stale readings discarded on every card", async () => {
     const f = feed(), a = [], b = [];
     const remove = f.strip.subscribe("telemetry-flight", value => a.push(value.data));

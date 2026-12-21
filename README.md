@@ -4,7 +4,7 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 2 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.2-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.3-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
 2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
@@ -62,6 +62,10 @@ Se consulta únicamente la API pública de GitHub y, al aceptar, la descarga del
 En **MFD → DESIGN MFD → WIDGET LIBRARY → ALERTAS** agrega **MASTER WARNING** a la pantalla que elijas. No se añade automáticamente a las cabinas existentes. Reúne ocho señales de solo lectura, con umbrales ajustables, prioridad por nave, reconocimiento local (ACK), sonido opcional y silencio de dos minutos.
 
 Solo evalúa lecturas mientras la pantalla del widget está abierta. Si faltan datos, muestra cuántas señales están disponibles; no supone que la nave esté bien. Consulta la [guía para probarlo en DEMO sin editar tus perfiles](docs/phase-7c7.md).
+
+## Lecturas de instrumentos MFD
+
+**—** significa que el dato falta o está fuera del rango aceptado. No equivale a cero ni implica una desconexión. Cada lectura se recupera con la siguiente muestra válida. En **Vuelo**, RADAR indica altura sobre el terreno, no distancia al destino Quantum. NOVA acepta de 0 a 10.000.000 m como límite defensivo de visualización, no como especificación de la nave. A partir de 10.000 m se muestran km. El salto Quantum por sí solo no oculta el radar.
 
 ## Cambio de cabina por nave (Fase 7C.6)
 

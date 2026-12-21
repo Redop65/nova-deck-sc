@@ -13,6 +13,15 @@ const path=(value,size=24)=>`<svg width="${size}" height="${size}" viewBox="0 0 
 const icons=['M12 2 9 9 2 13v2l8-1v4l-3 3 5-1 5 1-3-3v-4l8 1v-2l-7-4Z','M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M12 6v11M7 10h10','M3 5h18M3 12h18M3 19h18M7 3v4M16 10v4M11 17v4','M3 10 21 3l-7 18-3-8Z M11 13 21 3','M2 12h5l3-8 4 16 3-8h5','M3 20V4M3 20h18M6 14l4-5 4 3 6-7'];
 const names=['Vuelo','Nave','Ingeniería','Navegación','Piloto','Diagnóstico'];
 function empty(i,title,help){return `<div class="empty">${path(icons[i],54)}<b>${title}</b><p>${help}</p></div>`}
+function sideReading(x,title,value,unit){
+ const valid=Number.isFinite(value) && (unit==='m'?value>=0 && value<=1e7:Math.abs(value)<=1e9);
+ const kilo=valid && Math.abs(value)>=10000;
+ const text=valid?num(kilo?value/1000:value):none;
+ const fit=text.length>6?' textLength="72" lengthAdjust="spacingAndGlyphs"':'';
+ return `<g transform="translate(${x} 120)"><text y="-49">${title}</text>
+ <path d="M-34 -29H34M-34 27H34" class="line"/><text class="accent" y="6"${fit}>${text}</text>
+ <text y="49">${valid?(kilo?'k':'')+unit:''}</text></g>`;
+}
 function dial(d){
  const h=d.heading,ticks=Array.from({length:72},(_,i)=>`<path d="M0 -110V${i%6?-105:-99}" transform="rotate(${i*5})" class="${i%6?'ticks':'hi'}"/>`).join('');
  const dirs=['N','E','S','O'].map((l,i)=>`<text transform="rotate(${i*90}) translate(0 -89) rotate(${(h??0)-i*90})" y="4">${l}</text>`).join('');
@@ -20,11 +29,9 @@ function dial(d){
  <g transform="translate(230 120)"><circle r="113" class="line"/><circle r="75" class="thin"/>
  <g transform="rotate(${-(h??0)})">${ticks}${h==null?'':dirs}</g>
  <path d="M-6 -119H6L0 -107Z" fill="#55e7ca"/><path d="M-87 0H-72M87 0H72" class="hi" stroke-width="2"/>
- <text y="-36">VELOCIDAD</text><text y="8" class="read" textLength="${num(d.speed).length>5?134:Math.max(20,num(d.speed).length*22)}">${num(d.speed)}</text><text y="31">m/s</text>
+ <text y="-36">VELOCIDAD</text><text y="8" class="read" lengthAdjust="spacingAndGlyphs" textLength="${num(d.speed).length>5?134:Math.max(20,num(d.speed).length*22)}">${num(d.speed)}</text><text y="31">m/s</text>
  <text y="57" class="accent">${num(h,'°')}</text></g>
- ${[47,413].map((x,i)=>`<g transform="translate(${x} 120)"><text y="-49">${i?'VERTICAL':'RADAR'}</text>
- <path d="M-34 -29H34M-34 27H34" class="line"/><text class="accent" y="6">${num(i?d.vs:d.radar==null?null:Math.round(d.radar))}</text>
- <text y="49">${i?'m/s':'m'}</text></g>`).join('')}</svg>`
+ ${sideReading(47,'RADAR',d.radar,'m')}${sideReading(413,'VERTICAL',d.vs,'m/s')}</svg>`
 }
 function flight(d){
  return dial(d)+grid([['Altitud',d.alt,'m'],['Fuerza',d.g,'G'],['Pico',d.gmax,'G'],['Tren',word(d.gear)],['VTOL',yn(d.vtol==null?null:d.vtol==='DEPLOYED','Activo',d.vtol==='RETRACTED'?'Inactivo':'Transición')],['Luces',yn(d.lights,'On','Off')]])+bar('Reserva de boost',d.boost);
