@@ -104,7 +104,7 @@ def test_preview_rejects_ambiguous_options(args):
 
 
 def test_preview_cannot_silently_fall_back_to_demo(monkeypatch):
-    monkeypatch.setattr(telemetry, "console_passphrase", lambda: None)
+    monkeypatch.setattr(telemetry, "live_passphrase", lambda: None)
     with pytest.raises(SystemExit, match="Sin frase"):
         preview_reader(preview_options(["--telemetry-live"]))
     assert preview_reader(preview_options([])).snapshot()["source"] == "NONE"
@@ -118,7 +118,7 @@ def test_polaris_live_menu_uses_only_local_reader_and_temporary_data(tmp_path, m
     assert args.cockpit == "polaris" and args.telemetry_live and not args.telemetry_demo
     assert args.host == "127.0.0.1" and not args.telemetry_lan
     reader = FakeReader()
-    monkeypatch.setattr(telemetry, "console_passphrase", lambda: "synthetic-key")
+    monkeypatch.setattr(telemetry, "live_passphrase", lambda: "synthetic-key")
     monkeypatch.setattr(telemetry, "_make_reader", lambda demo: pytest.fail("demo") if demo else reader)
     with isolated_preview(tmp_path / "session", cockpit=args.cockpit) as app:
         app.state.telemetry = preview_reader(args)

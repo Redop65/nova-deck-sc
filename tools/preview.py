@@ -221,11 +221,11 @@ def preview_options(argv=None):
 
 
 def preview_reader(args):
-    from app.services.telemetry import TelemetryService, console_passphrase
+    from app.services.telemetry import TelemetryService, live_passphrase
 
     if args.telemetry_live:
         print("LIVE · Solo lectura. Usa la frase de telemetría del juego, nunca la contraseña RSI.")
-        key = console_passphrase()
+        key = live_passphrase()
         if not key:
             raise SystemExit("Sin frase de telemetría. Inicia LIVE desde una consola interactiva del PC.")
         return TelemetryService("live", passphrase=key)

@@ -59,7 +59,7 @@ if "%MODE%"=="LIVE" (
   set "TEST_ARG=--test-mode"
   set "MODE_LABEL=TELEMETRIA LIVE - SOLO LECTURA - RED PRIVADA"
   echo [LIVE] En el juego: Local Services Access = Local Only, Game Telemetry = Yes.
-  echo [LIVE] Game Telemetry Actions = No. Usa la frase del juego, no tu clave RSI.
+  echo [LIVE] Game Telemetry Actions = No. Ingresa la frase del juego en la ventana de NOVA.
 )
 if "%MODE%"=="TEST" (
   set "TEST_ARG=--test-mode"

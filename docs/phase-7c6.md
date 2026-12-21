@@ -5,7 +5,7 @@
 ## Prueba sin cambiar tus perfiles
 
 1. Abre [probar-cabina.bat](../probar-cabina.bat) y elige **6 · Todas las cabinas**. Solo en esta sesión temporal, Default contiene las 20 pantallas de las cinco naves. Si eliges una sola nave, las demás cabinas no estarán disponibles automáticamente.
-2. Selecciona **DEMO** o **LIVE** y el acceso al panel como en la [guía 7C.5](phase-7c5.md). En LIVE la frase de telemetría se introduce solo en la consola del PC. Mantén las acciones del juego desactivadas. Este lanzador mantiene TEST LOCK en ambos casos.
+2. Selecciona **DEMO** o **LIVE** y el acceso al panel como en la [guía 7C.5](phase-7c5.md). En LIVE la frase de telemetría se introduce solo en la ventana del PC. Mantén las acciones del juego desactivadas. Este lanzador mantiene TEST LOCK en ambos casos.
 3. Abre [el panel del PC](http://127.0.0.1:18766/) o, en una red privada de confianza habilitada explícitamente, `http://IP_DEL_PC:18766/`. En **MFD → Default**, selecciona **SHIP TRACKING → AUTO**.
 4. En DEMO el simulador 7B informa una Polaris, aunque hayas seleccionado otra pantalla. Verifica **DEMO · Simulado**, **NAVE // POLARIS** y el cambio a su Puente. El simulador no rota por las cinco naves.
 5. En LIVE busca **JUEGO · Conectado**. Prueba en una Polaris, cambia a Hangar y comprueba que la vista no regresa a Puente mientras sigues en esa nave. Al salir del asiento sin una lectura de nave válida, la pantalla no cambia. Al entrar en otra nave compatible, verifica el cambio de cabina. Deja un segundo dispositivo en MANUAL para comprobar que no sigue al primero.

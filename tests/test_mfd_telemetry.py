@@ -99,7 +99,7 @@ def test_visibility_requires_local_peer_and_explicit_lan(app_factory, monkeypatc
         assert bool(calls) is allowed
 
 
-@pytest.mark.parametrize("status", ["OFFLINE", "STALE", "AUTH", "CONNECTING", "LIMIT", "ERROR", "SCHEMA"])
+@pytest.mark.parametrize("status", ["OFFLINE", "STALE", "AUTH", "DENIED", "CONNECTING", "LIMIT", "ERROR", "SCHEMA"])
 def test_interrupted_stream_cannot_leak_prior_data(status):
     assert summary(SimpleNamespace(snapshot=lambda: sample(source="SC", status=status))) == {
         "source": "SC", "status": status, "data": {}}

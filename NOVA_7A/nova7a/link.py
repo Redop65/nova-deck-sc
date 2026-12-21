@@ -189,7 +189,7 @@ class Link:
                     await self.receive(channel, auth)
             except grpc.aio.AioRpcError as error:
                 if error.code() in (grpc.StatusCode.UNAUTHENTICATED, grpc.StatusCode.PERMISSION_DENIED):
-                    self.reset("AUTH")
+                    self.reset("DENIED" if error.code() == grpc.StatusCode.PERMISSION_DENIED else "AUTH")
                     return
                 if error.code() == grpc.StatusCode.UNIMPLEMENTED:
                     self.reset("SCHEMA")

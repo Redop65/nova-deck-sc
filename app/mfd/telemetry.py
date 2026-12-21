@@ -10,7 +10,7 @@ from app.mfd.widgets import INSTRUMENTS
 
 
 _PRIVATE = tuple(map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")))
-_STATES = {"STARTING", "CONNECTING", "OFFLINE", "STALE", "LIMIT", "AUTH",
+_STATES = {"STARTING", "CONNECTING", "OFFLINE", "STALE", "LIMIT", "AUTH", "DENIED",
            "SCHEMA", "UNAVAILABLE", "STOPPED", "ERROR", "LIVE"}
 _DRIVE = {"OFF", "IDLE", "ALIGNING", "TRAVELING", "COOLDOWN"}
 _EMPTY = {"source": "NONE", "status": "UNAVAILABLE", "data": {}}

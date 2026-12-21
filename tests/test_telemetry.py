@@ -200,7 +200,7 @@ def test_shutdown_during_demo_startup_closes_listener(monkeypatch):
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("reason", ["AUTH", "SCHEMA", "ERROR"])
+@pytest.mark.parametrize("reason", ["AUTH", "DENIED", "SCHEMA", "ERROR"])
 def test_terminated_reader_drops_all_data_without_retry(monkeypatch, caplog, reason):
     reader = FakeReader()
 

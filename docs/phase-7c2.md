@@ -33,7 +33,7 @@ Abre [el MFD del PC](http://127.0.0.1:8765/), elige **MFD** y compara las lectur
 .\.venv\Scripts\python.exe -B -m app.main --host 0.0.0.0 --test-mode --telemetry live --telemetry-lan
 ```
 
-En el celular abre `http://IP_DEL_PC:8765/` usando la IP privada del PC. **No hay login.** Usa solo una red privada de confianza. Los dispositivos con acceso al panel pueden leer el resumen compartido y usar el editor. No abras ni reenvíes puertos al exterior. `--test-mode` bloquea las salidas reales de DECK, pero el editor sigue operando sobre los archivos habituales. La frase se ingresa solo en la consola del PC, nunca en el celular.
+En el celular abre `http://IP_DEL_PC:8765/` usando la IP privada del PC. **No hay login.** Usa solo una red privada de confianza. Los dispositivos con acceso al panel pueden leer el resumen compartido y usar el editor. No abras ni reenvíes puertos al exterior. `--test-mode` bloquea las salidas reales de DECK, pero el editor sigue operando sobre los archivos habituales. La frase se ingresa solo en la ventana del PC, nunca en el celular.
 
 Sin `--telemetry-lan` la lectura se limita a la interfaz local del PC. Usa `127.0.0.1` o `localhost`. El parámetro de red no cambia el enlace gRPC del juego. El inicio normal con `start.bat` permanece sin telemetría.
 

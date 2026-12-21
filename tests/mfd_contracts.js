@@ -194,6 +194,12 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
     assert(f.status.textContent.includes("rechazada") && f.values().every(x => x === "—"));
     equal(f.timers.size, 0); f.strip.stop();
   });
+  await test("permission denied is not reported as a bad passphrase", async () => {
+    const f = feed(); f.strip.start();
+    f.requests[0].resolve({ ...live, source: "SC", status: "DENIED" }); await Promise.resolve();
+    assert(f.status.textContent.includes("Permiso denegado") && f.values().every(x => x === "—"));
+    equal(f.timers.size, 0); f.strip.stop();
+  });
   function cabin(shipId, profileId = "default", suffix = "") {
     const screenIds = ["bridge", "systems"].map(key => shipId + "-cockpit-" + key + suffix);
     return { shipId, profileId, screenIds, bridgeId: screenIds[0] };

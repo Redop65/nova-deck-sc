@@ -16,6 +16,22 @@ LOGGER = logging.getLogger("nova_deck.telemetry")
 MODES = ("off", "demo", "live")
 
 
+def live_passphrase() -> str | None:
+    if sys.platform == "win32":
+        try:
+            import tkinter
+            from app.telemetry_dialog import prompt
+        except ImportError:
+            LOGGER.warning("Falta la interfaz gráfica. Reinstala NOVA o usa Python con Tcl/Tk.")
+        else:
+            try:
+                return prompt()
+            except (tkinter.TclError, OSError):
+                LOGGER.warning("No se pudo abrir la ventana local de telemetría.")
+        print("Entrada alternativa por consola, sin guardado.")
+    return console_passphrase()
+
+
 def console_passphrase() -> str | None:
     """Local interactive input only. Refuse getpass's echoing fallback."""
     if not sys.stdin or not sys.stdin.isatty():
@@ -23,8 +39,9 @@ def console_passphrase() -> str | None:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
-            return getpass.getpass("Game Telemetry Passphrase (no es tu contraseña RSI): ")
-    except (EOFError, OSError, getpass.GetPassWarning):
+            from app.services.telemetry_login import normalize
+            return normalize(getpass.getpass("Game Telemetry Passphrase (no es tu contraseña RSI): "))
+    except (EOFError, OSError, ValueError, getpass.GetPassWarning):
         return None
 
 
@@ -135,8 +152,8 @@ class TelemetryService:
                     raise
             LOGGER.info("Telemetría %s iniciada en solo lectura.", self._mode)
             await self._reader.run(key, port)
-            self._status = self._reader.status if self._reader.status in {"AUTH", "SCHEMA"} else "OFFLINE"
-            LOGGER.warning("Telemetría detenida (%s). Revisa la frase o la versión del SDK.", self._status)
+            self._status = self._reader.status if self._reader.status in {"AUTH", "DENIED", "SCHEMA"} else "OFFLINE"
+            LOGGER.warning("Telemetría detenida (%s). Revisa la frase, permisos o versión del SDK.", self._status)
         except (ImportError, FileNotFoundError):
             self._status = "UNAVAILABLE"
             LOGGER.warning("Telemetría no disponible. Revisa NOVA_7A, NOVA_7B y requirements-telemetry.txt.")

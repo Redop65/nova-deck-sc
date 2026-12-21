@@ -27,14 +27,14 @@ def test_menu_only_stops_for_update_when_setup_opens(monkeypatch, installed, cod
 
 def test_only_live_prompts_for_key_and_no_silent_fallback(monkeypatch):
     calls = []
-    monkeypatch.setattr(main, "console_passphrase", lambda: calls.append("prompt"))
+    monkeypatch.setattr(main, "live_passphrase", lambda: calls.append("prompt"))
     assert not main.session_reader("off").enabled
     assert main.session_reader("demo").enabled
     assert not calls
     with pytest.raises(SystemExit, match="Passphrase"):
         main.session_reader("live")
     assert calls == ["prompt"]
-    monkeypatch.setattr(main, "console_passphrase", lambda: "fixture-only")
+    monkeypatch.setattr(main, "live_passphrase", lambda: "fixture-only")
     assert main.session_reader("live").snapshot()["source"] == "SC"
 
 

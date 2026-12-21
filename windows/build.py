@@ -4,6 +4,7 @@ import argparse
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -35,6 +36,18 @@ def export(tree, target, paths):
 
 
 def build(smoke):
+    # Embeddable Python omits Tcl/Tk. Use the matching Windows CPython distribution.
+    if sys.version_info[:3] != (3, 12, 10) or sys.maxsize <= 2**32:
+        raise RuntimeError("Use CPython 3.12.10 x64 with Tcl/Tk for the bundled runtime.")
+    python = Path(sys.base_prefix)
+    runtime = BUILD / "runtime"
+    for binary in ("_tkinter.pyd", "tcl86t.dll", "tk86t.dll", "zlib1.dll"):
+        shutil.copyfile(python / "DLLs" / binary, runtime / binary)
+    for source, dest in [("Lib/tkinter", "libs/tkinter"), ("tcl/tk8.6", "tcl/tk8.6"),
+                         ("tcl/tcl8.6", "tcl/tcl8.6"), ("tcl/tcl8", "tcl/tcl8")]:
+        shutil.copytree(python / source, runtime / dest, dirs_exist_ok=True,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "demos"))
+    subprocess.run([str(runtime / "python.exe"), "-B", "-c", "import _tkinter"], check=True)
     tree = git("write-tree").decode().strip()
     for file in DEFAULTS:
         if git("rev-parse", f"{tree}:{file}") != git("rev-parse", f"HEAD:{file}"):

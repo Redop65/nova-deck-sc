@@ -4,7 +4,7 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 2 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.1-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.2-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
 2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
@@ -25,7 +25,16 @@ En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga 
 
 LIVE, DEMO y TEST bloquean las salidas reales de teclado y OBS. En LIVE y TEST los cambios guardados con el editor sí persisten. Para cambiar de modo, detén la consola con Ctrl+C y vuelve a abrir NOVA.
 
-En **LIVE**, primero configura en el juego **Options → Comms, FOIP, VR & Head Tracking → Local Services Access: Local Only, Game Telemetry: Yes, Game Telemetry Actions: No**. Introduce la **Game Telemetry Passphrase** en la consola del PC y pulsa Enter. No se muestran caracteres. No uses tu contraseña RSI. El navegador se abre tras iniciar el servidor. Si no dispones de la frase, prueba DEMO.
+### Conectar LIVE en Windows
+
+1. Abre el juego en el mismo PC. En **Options → Comms, FOIP, VR & Head Tracking** elige **Local Services Access: Local Only**, **Game Telemetry: Yes** y **Game Telemetry Actions: No**.
+2. Selecciona **2 · LIVE**. En la ventana de NOVA usa **Pegar** o escribe la **Game Telemetry Passphrase** del juego, nunca tu contraseña RSI. **Mostrar frase** permite revisar la entrada nueva. No compartas capturas con la clave visible. Elimina la frase del portapapeles y su historial después de pegarla.
+3. **Probar conexión** solicita una lectura local sin guardar nada. Si falla, corrige la frase o los permisos y vuelve a probar sin reiniciar. Se eliminan espacios exteriores al pegar, sin alterar mayúsculas ni espacios internos. No regeneres la frase entre la prueba y la conexión.
+4. Si quieres conservarla, marca **Recordar en este equipo** (opcional). **Conectar** vuelve a validar con el juego antes de guardar y abrir el panel. Si Windows no permite guardar, desmarca la casilla y conecta solo para esa sesión. Si no tienes el juego abierto, usa **3 · DEMO**.
+
+La clave se guarda solo si lo solicitas, en **Administrador de credenciales → Credenciales de Windows → Credenciales genéricas → NOVA-DECK-SC/Telemetry**, bajo tu usuario de Windows. No aparece en JSON, backups ni en la interfaz web. No uses la opción de recordar en cuentas de Windows compartidas. Para reutilizar la clave guardada, deja el campo vacío y pulsa **Conectar**. No se muestra la frase almacenada. Para sustituirla, pega la nueva, marca **Recordar** y conecta. Si no marcas la casilla, se conserva la anterior. **Olvidar clave** borra la entrada tras confirmar. La desinstalación no la borra: olvídala antes o elimínala desde Windows.
+
+Si durante la sesión se regenera la frase, cierra NOVA y entra otra vez en LIVE. «Permiso denegado» es distinto de «Clave rechazada»: revisa primero los ajustes del servicio local. Si falta Tcl/Tk en una instalación desde código fuente, NOVA ofrece entrada oculta en consola sin guardado. La versión instalable incluye la ventana.
 
 ### Actualizaciones
 
@@ -62,7 +71,7 @@ Para probarlo sin modificar perfiles, abre [probar-cabina.bat](probar-cabina.bat
 
 ## Cabinas Vulture, Prospector, Polaris y Corsair (Fase 7C.5)
 
-Para probar sin modificar tus perfiles, abre **[probar-cabina.bat](probar-cabina.bat)**. Elige una nave, **DEMO** (simulador) o **LIVE** (juego local en solo lectura) y el alcance de red. Para LIVE introduce la frase de telemetría únicamente en la consola del PC. Abre [el panel temporal](http://127.0.0.1:18766/) → **MFD → Default → Puente**. TEST LOCK bloquea las salidas reales, no las lecturas. Cierra con Ctrl+C.
+Para probar sin modificar tus perfiles, abre **[probar-cabina.bat](probar-cabina.bat)**. Elige una nave, **DEMO** (simulador) o **LIVE** (juego local en solo lectura) y el alcance de red. LIVE usa la misma ventana local y credencial que el menú principal. Abre [el panel temporal](http://127.0.0.1:18766/) → **MFD → Default → Puente**. TEST LOCK bloquea las salidas reales, no las lecturas. Cierra con Ctrl+C.
 
 Para incorporar una cabina permanentemente, en NOVA normal entra en **MFD → DESIGN MFD → SHIP TEMPLATES** y selecciona la nave. Las cuatro cabinas nuevas comparten Puente y Sistemas y añaden dos pantallas propias. La vista previa del diseñador siempre es simulada. Consulta la [guía de cabinas y prueba LIVE con la Polaris](docs/phase-7c5.md).
 

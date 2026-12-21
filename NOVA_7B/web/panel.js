@@ -96,6 +96,8 @@ function diag(d,s){
 const pages=[flight,ship,engineering,navigation,pilot,diag];
 const stateMap={CONNECTING:'Conectando',STARTING:'Iniciando',STALE:'Sin actualización',LIMIT:'En espera',AUTH:'Clave rechazada',SCHEMA:'SDK incompatible',OFFLINE:'Buscando el juego',CLOSED:'Panel desconectado'};
 const notes={STALE:'La secuencia se detuvo. NOVA limpiará los datos y volverá a conectarse.',AUTH:'La frase cambió o es incorrecta. Cierra la consola y vuelve a ejecutar CONECTAR.bat con la frase de telemetría.',SCHEMA:'El juego informó un esquema incompatible. Revisa la versión de la fase 7A.',OFFLINE:'Abre Star Citizen y comprueba Game Telemetry en el menú de opciones. NOVA seguirá intentando.',CLOSED:'Abre el enlace privado de la consola de 7B. Si ya la cerraste, vuelve a iniciar el módulo.'};
+stateMap.DENIED='Permiso denegado';
+notes.DENIED='Revisa Local Services Access y Game Telemetry en el juego.';
 let packet={data:{},status:'STARTING'},selected=[0,1],focus=0,dual=innerWidth>780,deckOpen=false;
 const paneList=[0,1].map((v,i)=>{
  const pane=document.createElement('article');

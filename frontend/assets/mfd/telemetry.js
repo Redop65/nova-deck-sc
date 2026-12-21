@@ -2,7 +2,7 @@
 import { warningInputs } from "./warning-engine.js";
 const states = new Map(Object.entries({
   STARTING: "Iniciando", CONNECTING: "Conectando", OFFLINE: "Sin conexión",
-  LIMIT: "En espera", STALE: "Lecturas vencidas", AUTH: "Clave rechazada",
+  LIMIT: "En espera", STALE: "Lecturas vencidas", AUTH: "Clave rechazada", DENIED: "Permiso denegado",
   SCHEMA: "SDK incompatible", UNAVAILABLE: "No disponible", STOPPED: "Detenido", ERROR: "Error del lector",
 }));
 export const drive = new Map(Object.entries({
@@ -66,7 +66,7 @@ export function createTelemetryStrip({ root, notice, document, read,
         paint("", "Datos no válidos");
       } else if (sample.status !== "LIVE") {
         paint(source, states.get(sample.status) || "Sin datos");
-        if (["AUTH", "SCHEMA", "STOPPED", "ERROR"].includes(sample.status)) delay = 0;
+        if (["AUTH", "DENIED", "SCHEMA", "STOPPED", "ERROR"].includes(sample.status)) delay = 0;
       } else {
         // Budget the full round trip against the server's three-second expiry.
         const remaining = 3000 - sample.age - (now() - started);

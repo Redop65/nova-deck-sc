@@ -7,6 +7,7 @@ const translate=x=>words[x]??x?.replaceAll('_',' ')??'—';
 const statuses={
   CONNECTING:['Conectando','Buscando el juego en el PC. El servicio puede tardar unos segundos.'],
   AUTH:['Clave rechazada','Reinicia CONECTAR e ingresa la frase actual de Game Telemetry. Los reintentos se detuvieron.'],
+  DENIED:['Permiso denegado','Revisa Local Services Access y Game Telemetry en el juego.'],
   SCHEMA:['SDK incompatible','La versión del juego no coincide con el esquema esperado. Revisa el SDK antes de continuar.'],
   OFFLINE:['Sin conexión','Abre Star Citizen y activa Game Telemetry. NOVA volverá a intentar la conexión.'],
   STALE:['Flujo detenido','La secuencia dejó de avanzar. Se limpiaron los instrumentos y se está recuperando la conexión.'],

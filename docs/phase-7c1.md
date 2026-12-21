@@ -31,7 +31,7 @@ Para usar el juego local, sigue los ajustes indicados en `NOVA_7A/LEEME.txt`: `L
 .\.venv\Scripts\python.exe -B -m app.main --host 127.0.0.1 --test-mode --telemetry live
 ```
 
-Introduce **solo la Game Telemetry Passphrase** en la consola local con entrada oculta. No uses la contraseña de la cuenta RSI ni guardes la frase en comandos, JSON o capturas. El lector usa la frase en memoria mientras esté conectado o reintentando. El cliente se limita a `127.0.0.1:2942`; no abras ese puerto en el router.
+Introduce **solo la Game Telemetry Passphrase** en la [ventana local de Windows](../README.md#conectar-live-en-windows). No uses la contraseña de la cuenta RSI ni guardes la frase en comandos, JSON o capturas. El lector usa la frase en memoria y solo la recuerda entre sesiones si lo solicitas en Windows. El cliente se limita a `127.0.0.1:2942`; no abras ese puerto en el router.
 
 Con el nivel de registro INFO, busca `Recibiendo telemetría simulada` o `Recibiendo telemetría del juego` en la consola. El mensaje de inicio por sí solo no confirma lecturas. **DECK y el diseñador MFD se ven igual**. Para terminar, usa Ctrl+C.
 
@@ -39,7 +39,7 @@ Con el nivel de registro INFO, busca `Recibiendo telemetría simulada` o `Recibi
 
 - `UNAVAILABLE`: comprueba las carpetas de 7A/7B, el descriptor del SDK y las dependencias en el entorno principal.
 - `OFFLINE`, `LIMIT` o `STALE`: las lecturas no están disponibles. El cliente reintenta automáticamente con espera progresiva y avisa una vez por interrupción. No sustituye los datos reales por simulados.
-- `AUTH`: revisa la frase y los permisos. `SCHEMA`: revisa la compatibilidad del SDK. Reinicia el lector con la configuración corregida. No se repiten solicitudes rechazadas.
+- `AUTH`: revisa la frase. `DENIED`: revisa los permisos del servicio. `SCHEMA`: revisa la compatibilidad del SDK. Vuelve a probar en la ventana o reinicia el lector si ya estaba conectado. No se repiten solicitudes rechazadas.
 - `ERROR`: el lector se detuvo. Comprueba la demo aislada. El resto de NOVA sigue disponible.
 
 ## Contrato interno

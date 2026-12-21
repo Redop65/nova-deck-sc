@@ -25,7 +25,7 @@ from app.settings import load_app_settings, save_afk_range
 from app.persistence import PersistenceError, RevisionConflict, RevisionRequired
 from app.cancellation import ActionCancelled, Cancellation
 from app.services.actions import ActionError, ActionService
-from app.services.telemetry import MODES as TELEMETRY_MODES, TelemetryService, console_passphrase
+from app.services.telemetry import MODES as TELEMETRY_MODES, TelemetryService, live_passphrase
 from app.services.validation import validate_action
 from app.mfd.api import install_mfd_api
 from app.version import APP_VERSION
@@ -432,9 +432,9 @@ class BrowserServer(uvicorn.Server):
 
 
 def session_reader(mode):
-    phrase = console_passphrase() if mode == "live" else None
+    phrase = live_passphrase() if mode == "live" else None
     if mode == "live" and not phrase:
-        raise SystemExit("LIVE requiere la Game Telemetry Passphrase en la consola del PC. No se inició el servidor.")
+        raise SystemExit("LIVE cancelado. No se recibió una Game Telemetry Passphrase.")
     return TelemetryService(mode, passphrase=phrase)
 
 
@@ -447,7 +447,7 @@ if __name__ == "__main__":
     parser.add_argument("--debug", action="store_true", help="Logs detallados para diagnóstico")
     parser.add_argument("--browser", action="store_true", help="Abrir el panel local al iniciar")
     parser.add_argument("--telemetry", choices=TELEMETRY_MODES, default="off",
-                        help="Lector opcional de solo lectura: off, demo o live (solo consola local)")
+                        help="Lector opcional de solo lectura: off, demo o live (solo en el PC)")
     parser.add_argument("--telemetry-lan", action="store_true",
                         help="Compartir el resumen MFD con la red privada de confianza durante esta sesión")
     args = parser.parse_args()
