@@ -4,7 +4,9 @@ Cierra NOVA antes de instalar o actualizar. Los perfiles, ajustes, datos y respa
 
 El panel normal permite enviar teclas y controlar OBS desde tu red local. No tiene inicio de sesion. Usa solo redes privadas de confianza. No abras puertos en el router. No uses ciclos automaticos ni macros prohibidas en el juego.
 
-La telemetria es opcional. El acceso LIVE solo lee datos locales y comparte un resumen con los dispositivos de tu red privada. No guarda la frase ni las lecturas en disco. El cierre de la consola termina la sesion. Los indicadores pueden faltar o retrasarse. No introduzcas tu clave de cuenta RSI.
+Abre NOVA DECK SC y selecciona 1 NORMAL, 2 LIVE, 3 DEMO, 4 TEST, 5 Buscar actualizaciones o 0 Salir. LIVE, DEMO y TEST bloquean las salidas reales de teclado y OBS.
+
+La telemetria es opcional. LIVE solo lee datos locales y comparte un resumen con los dispositivos de tu red privada. No guarda la frase ni las lecturas en disco. El cierre de la consola termina la sesion. Los indicadores pueden faltar o retrasarse. No introduzcas tu clave de cuenta RSI.
 
 El inicio normal consulta la ultima version publica en GitHub. GitHub recibe tu IP y los datos habituales de conexion, nunca tus perfiles, acciones ni telemetria. El acceso "Sin conexion a GitHub" omite la comprobacion. La descarga requiere confirmacion.
 

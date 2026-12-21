@@ -1,5 +1,10 @@
 import hashlib
+import json
+import socket
+import ssl
 from io import BytesIO
+from urllib.error import HTTPError, URLError
+from unittest.mock import Mock
 
 import pytest
 
@@ -76,3 +81,41 @@ def test_offline_and_daily_check(monkeypatch, tmp_path):
 def test_untrusted_redirect(url):
     with pytest.raises(ValueError):
         updates.GitHubRedirects().redirect_request(None, None, 302, "", {}, url)
+
+
+@pytest.mark.parametrize("failure,expected", [
+    (URLError(socket.gaierror()), "DNS"),
+    (URLError(ssl.SSLCertVerificationError()), "TLS"),
+    (URLError(TimeoutError()), "tiempo"),
+    (PermissionError(), "permisos"),
+    (HTTPError("hidden", 403, "", {"X-RateLimit-Remaining": "0"}, None), "limitó"),
+    (HTTPError("hidden", 403, "", {}, None), "denegado"),
+    (HTTPError("hidden", 404, "", {}, None), "404"),
+    (HTTPError("hidden", 429, "", {}, None), "429"),
+    (HTTPError("hidden", 503, "", {}, None), "503"),
+    (json.JSONDecodeError("hidden", "", 0), "válida"),
+])
+def test_update_errors_do_not_stop_menu_or_leak_metadata(monkeypatch, capsys, failure, expected):
+    monkeypatch.setattr(updates, "latest", Mock(side_effect=failure))
+    assert updates.run_check() is False
+    output = capsys.readouterr().out
+    assert expected in output and updates.RELEASES in output and "hidden" not in output
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), URLError(ConnectionResetError()),
+                                   HTTPError("hidden", 502, "", {}, None)])
+def test_one_retry_for_transient_failure(monkeypatch, error):
+    fetch = Mock(side_effect=[error, BytesIO(json.dumps(metadata("v2.0.0")).encode())])
+    monkeypatch.setattr(updates, "fetch", fetch)
+    monkeypatch.setattr(updates.time, "sleep", lambda _: None)
+    assert updates.latest() is None
+    assert fetch.call_count == 2
+
+
+def test_failed_timestamp_does_not_report_a_network_problem(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(updates, "STATE", tmp_path)
+    monkeypatch.setattr(updates, "latest", lambda: None)
+    monkeypatch.setattr(updates.Path, "touch", Mock(side_effect=PermissionError()))
+    assert not updates.run_check(True)
+    output = capsys.readouterr().out
+    assert "escritura" in output and "al día" in output and updates.RELEASES not in output

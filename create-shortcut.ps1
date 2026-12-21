@@ -20,13 +20,13 @@ try {
     $shortcut.TargetPath = $startScript
     $shortcut.Arguments = '--browser'
     $shortcut.WorkingDirectory = $projectDir
-    $shortcut.Description = 'Iniciar NOVA DECK y abrir el panel local'
+    $shortcut.Description = 'Elegir modo de NOVA DECK y abrir el panel local'
     $shortcut.IconLocation = "$env:SystemRoot\System32\shell32.dll,14"
     $shortcut.WindowStyle = 1
     $shortcut.Save()
 
     Write-Host "[OK] Acceso directo creado: $shortcutPath" -ForegroundColor Green
-    Write-Host 'Al abrirlo se iniciara el servidor y el navegador del PC.'
+    Write-Host 'Al abrirlo veras el menu de inicio de NOVA DECK.'
     if (-not $NoPrompt) { Read-Host 'Pulsa Enter para cerrar' | Out-Null }
     exit 0
 }

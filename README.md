@@ -4,19 +4,36 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 2 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.1-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
-2. Desde Inicio → **NOVA DECK SC** elige el inicio normal, **Probar cabina** (perfiles temporales y salidas bloqueadas) o **LIVE solo lectura** (perfiles instalados, telemetría para la LAN privada y salidas bloqueadas). No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
+2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
 3. Permite el acceso solo en redes privadas. El panel no tiene inicio de sesión. En el celular abre la URL que muestra la consola del PC. No expongas ningún puerto a internet.
 
 **Si vienes del ZIP o de un clon:** la instalación queda separada, no busca ni mueve tus archivos. Exporta un backup desde tu NOVA anterior antes de cerrarlo. Importa ese JSON en el nuevo NOVA. Revisa la contraseña de OBS y copia los archivos de iconos personalizados aparte. Conserva la carpeta anterior hasta verificar tus pantallas. El instalador y el desinstalador conservan la configuración bajo `config`; para borrar esos datos por completo retíralos manualmente después de desinstalar.
+
+### Menú de inicio
+
+| Opción | Uso |
+|---|---|
+| 1 · NORMAL | Control del PC con los perfiles instalados, sin telemetría. No pide clave. |
+| 2 · LIVE | Telemetría real de solo lectura en la red privada. Usa los perfiles instalados. |
+| 3 · DEMO | Cabinas con datos simulados y perfiles temporales. Abre MFD → Default. Puerto 18766. |
+| 4 · TEST | Prueba los controles sin enviar acciones y sin telemetría. |
+| 5 · Actualizaciones | Comprueba GitHub sin iniciar el servidor. Si no instalas nada, vuelve al menú. |
+| 0 · Salir | Cierra sin iniciar un servidor. |
+
+LIVE, DEMO y TEST bloquean las salidas reales de teclado y OBS. En LIVE y TEST los cambios guardados con el editor sí persisten. Para cambiar de modo, detén la consola con Ctrl+C y vuelve a abrir NOVA.
+
+En **LIVE**, primero configura en el juego **Options → Comms, FOIP, VR & Head Tracking → Local Services Access: Local Only, Game Telemetry: Yes, Game Telemetry Actions: No**. Introduce la **Game Telemetry Passphrase** en la consola del PC y pulsa Enter. No se muestran caracteres. No uses tu contraseña RSI. El navegador se abre tras iniciar el servidor. Si no dispones de la frase, prueba DEMO.
 
 ### Actualizaciones
 
 El inicio normal comprueba en el PC las versiones estables de GitHub. Tras una comprobación satisfactoria sin novedades o si aplazas, espera 24 horas para repetirla al iniciar. También puedes usar **Inicio → NOVA DECK SC → Buscar actualizaciones** o `actualizar-nova.bat`. Si hay una versión nueva, pulsa **S** para descargar y abrir su instalador, o **Enter** para seguir sin actualizar. Cierra NOVA y haz un backup antes de instalar. Se conservan perfiles, ajustes, datos, respaldos e iconos propios con nombres distintos a los distribuidos. El instalador no actualiza el código de una copia Git.
 
 Se consulta únicamente la API pública de GitHub y, al aceptar, la descarga del repositorio Redop65/nova-deck-sc. Se comprueban tamaño y SHA-256 contra los metadatos HTTPS del mismo release; esto no sustituye una firma del editor. No se envían perfiles ni telemetría. Si falla la consulta, NOVA continúa. Usa **Sin conexión a GitHub**, `start.bat --offline` o crea un archivo vacío `config/.offline` para omitir las comprobaciones automáticas. No hay una ruta de red para instalar software desde el celular.
+
+**Si v2.0.0 muestra «No se pudo comprobar o instalar»**, cierra NOVA e instala la nueva versión desde [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) sobre la anterior, sin desinstalarla. A partir de 2.0.1 la opción 5 identifica errores de DNS, tiempo de espera, certificados, permisos y HTTP. Ante 403/429 revisa los límites o vuelve a intentarlo más tarde. No desactives la validación de certificados ni abras puertos. El aviso de perfil de red pública de Windows es independiente de la consulta de versiones.
 
 ## Qué incluye
 
@@ -57,7 +74,7 @@ Elige un perfil existente, pulsa **PREVISUALIZAR PLANTILLA** y revisa las cinco 
 
 ## Instrumentos de telemetría en MFD (Fase 7C.3)
 
-`start.bat` sigue iniciando NOVA **sin telemetría**. En **MFD → DESIGN MFD → TELEMETRÍA // 7B** puedes agregar Vuelo, Nave, Ingeniería, Navegación Quantum, Piloto y Diagnóstico. Ningún instrumento se instala automáticamente en tus perfiles. La franja de resumen y los widgets comparten el [lector opcional de 7A/7B](docs/phase-7c1.md).
+La opción **NORMAL** inicia NOVA **sin telemetría**. En **MFD → DESIGN MFD → TELEMETRÍA // 7B** puedes agregar Vuelo, Nave, Ingeniería, Navegación Quantum, Piloto y Diagnóstico. Ningún instrumento se instala automáticamente en tus perfiles. La franja de resumen y los widgets comparten el [lector opcional de 7A/7B](docs/phase-7c1.md).
 
 Para probarlo con **datos ficticios y perfiles temporales**, una vez instaladas las dependencias opcionales:
 
@@ -206,8 +223,10 @@ Estos pasos solo corresponden al ZIP de código fuente o a un clon. Si instalast
 Opciones útiles:
 
 ```bat
-start.bat --browser       rem inicia y abre el navegador sin preguntar
-start.bat --no-browser    rem inicia sin abrir el navegador
+start.bat --browser       rem muestra el menu y abre el navegador tras elegir modo
+start.bat --normal --no-browser   rem inicio normal directo sin navegador
+start.bat --live --browser        rem telemetria real en solo lectura
+start.bat --demo --browser        rem cabinas simuladas y temporales
 start.bat --test-mode     rem inicia bloqueando la salida real de teclas
 start.bat --shortcut      rem crea el acceso directo del escritorio
 start.bat --check         rem valida instalacion, red y puerto sin iniciar
@@ -217,7 +236,7 @@ start.bat --check         rem valida instalacion, red y puerto sin iniciar
 
 ### Acceso directo de escritorio
 
-Al terminar, `install.bat` pregunta si deseas crear **NOVA DECK.lnk**. También puedes ejecutar `create-shortcut.ps1` con PowerShell o `start.bat --shortcut`. El acceso directo inicia el servidor y abre automáticamente `http://localhost:8765`.
+Al terminar, `install.bat` pregunta si deseas crear **NOVA DECK.lnk**. También puedes ejecutar `create-shortcut.ps1` con PowerShell o `start.bat --shortcut`. El acceso directo abre el menú y, al seleccionar un modo, abre el navegador.
 
 ### Firewall de Windows
 

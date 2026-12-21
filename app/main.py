@@ -415,6 +415,29 @@ def create_app(
 app = create_app()
 
 
+class BrowserServer(uvicorn.Server):
+    """Open the local page only after startup succeeds, including the LIVE prompt."""
+
+    async def startup(self, sockets=None):
+        await super().startup(sockets=sockets)
+        if self.started and not self.should_exit:
+            import webbrowser
+            url = f"http://localhost:{self.config.port}/"
+            try:
+                if webbrowser.open(url):
+                    return
+            except (OSError, webbrowser.Error):
+                pass
+            LOGGER.warning("Abre el panel en %s", url)
+
+
+def session_reader(mode):
+    phrase = console_passphrase() if mode == "live" else None
+    if mode == "live" and not phrase:
+        raise SystemExit("LIVE requiere la Game Telemetry Passphrase en la consola del PC. No se inició el servidor.")
+    return TelemetryService(mode, passphrase=phrase)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Panel táctil local para Star Citizen")
     parser.add_argument("--host", default="0.0.0.0")
@@ -422,6 +445,7 @@ if __name__ == "__main__":
     parser.add_argument("--config", type=Path, help="Ruta alternativa a buttons.json")
     parser.add_argument("--test-mode", action="store_true", help="Nunca inyectar teclas")
     parser.add_argument("--debug", action="store_true", help="Logs detallados para diagnóstico")
+    parser.add_argument("--browser", action="store_true", help="Abrir el panel local al iniciar")
     parser.add_argument("--telemetry", choices=TELEMETRY_MODES, default="off",
                         help="Lector opcional de solo lectura: off, demo o live (solo consola local)")
     parser.add_argument("--telemetry-lan", action="store_true",
@@ -429,10 +453,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     runtime = load_app_settings(ROOT / "config" / "settings.json")
     debug_enabled = args.debug or runtime.debug
-    telemetry = TelemetryService(
-        args.telemetry, passphrase=console_passphrase() if args.telemetry == "live" else None
-    )
-    uvicorn.run(
+    telemetry = session_reader(args.telemetry)
+    config = uvicorn.Config(
         create_app(
             config_path=args.config,
             force_test_mode=args.test_mode,
@@ -444,3 +466,7 @@ if __name__ == "__main__":
         port=args.port,
         log_level="debug" if debug_enabled else runtime.log_level.lower(),
     )
+    server = BrowserServer(config) if args.browser else uvicorn.Server(config)
+    server.run()
+    if not server.started:
+        raise SystemExit(3)

@@ -11,22 +11,18 @@ set "OPEN_BROWSER=ASK"
 set "TEST_ARG="
 set "MODE_LABEL=MODO NORMAL"
 set "CHECK_ONLY=NO"
+set "MODE=MENU"
 
 :parse_args
 if "%~1"=="" goto :args_done
 if /I "%~1"=="--browser" set "OPEN_BROWSER=YES"
 if /I "%~1"=="--no-browser" set "OPEN_BROWSER=NO"
-if /I "%~1"=="--test-mode" (
-  set "TEST_ARG=--test-mode"
-  set "MODE_LABEL=MODO PRUEBA - NO ENVIA TECLAS"
-)
+if /I "%~1"=="--normal" set "MODE=NORMAL"
+if /I "%~1"=="--test-mode" set "MODE=TEST"
+if /I "%~1"=="--live" set "MODE=LIVE"
+if /I "%~1"=="--demo" set "MODE=DEMO"
 if /I "%~1"=="--check" set "CHECK_ONLY=YES"
 if /I "%~1"=="--offline" set "OFFLINE=YES"
-if /I "%~1"=="--live" (
-  set "TELEMETRY_ARG=--telemetry live --telemetry-lan"
-  set "TEST_ARG=--test-mode"
-  set "MODE_LABEL=TELEMETRIA LIVE - SOLO LECTURA - RED PRIVADA"
-)
 if /I "%~1"=="--shortcut" goto :create_shortcut
 shift
 goto :parse_args
@@ -46,6 +42,35 @@ if not exist "%VENV_PY%" (
   goto :fail
 )
 
+if not "%MODE%"=="MENU" goto :selected
+if "%CHECK_ONLY%"=="YES" goto :selected
+"%VENV_PY%" -B -X utf8 -m app.launcher
+set "SELECTION=%errorlevel%"
+if "%SELECTION%"=="0" exit /b 0
+if "%SELECTION%"=="11" set "MODE=NORMAL"
+if "%SELECTION%"=="12" set "MODE=LIVE"
+if "%SELECTION%"=="13" set "MODE=DEMO"
+if "%SELECTION%"=="14" set "MODE=TEST"
+if "%MODE%"=="MENU" goto :fail
+
+:selected
+if "%MODE%"=="LIVE" (
+  set "TELEMETRY_ARG=--telemetry live --telemetry-lan"
+  set "TEST_ARG=--test-mode"
+  set "MODE_LABEL=TELEMETRIA LIVE - SOLO LECTURA - RED PRIVADA"
+  echo [LIVE] En el juego: Local Services Access = Local Only, Game Telemetry = Yes.
+  echo [LIVE] Game Telemetry Actions = No. Usa la frase del juego, no tu clave RSI.
+)
+if "%MODE%"=="TEST" (
+  set "TEST_ARG=--test-mode"
+  set "MODE_LABEL=MODO PRUEBA - NO ENVIA TECLAS NI OBS"
+)
+if "%MODE%"=="DEMO" (
+  set "PORT=18766"
+  set "TEST_ARG=--test-mode"
+  set "MODE_LABEL=DEMO - DATOS SIMULADOS - PERFILES TEMPORALES"
+  goto :dependencies
+)
 if not exist "config\buttons.json" (
   echo [ERROR] No existe config\buttons.json.
   echo Restaura el archivo desde GitHub o desde un backup valido.
@@ -61,6 +86,7 @@ if not exist "config\settings.json" (
   echo [INFO] Se creo config\settings.json desde la plantilla.
 )
 
+:dependencies
 echo [1/4] Validando Python y dependencias...
 "%VENV_PY%" -c "import fastapi, uvicorn, pynput" >nul 2>nul
 if errorlevel 1 (
@@ -69,6 +95,16 @@ if errorlevel 1 (
   goto :fail
 )
 
+if "%MODE%"=="LIVE" goto :reader
+if not "%MODE%"=="DEMO" goto :port
+:reader
+"%VENV_PY%" -B -X utf8 -c "import grpc, NOVA_7B.telemetry" >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] Falta el lector de telemetria. Reinstala NOVA o, desde el codigo fuente:
+  echo "%VENV_PY%" -m pip install -r requirements-telemetry.txt
+  goto :fail
+)
+:port
 echo [2/4] Comprobando el puerto %PORT%...
 powershell -NoProfile -Command "if (Get-NetTCPConnection -State Listen -LocalPort %PORT% -ErrorAction SilentlyContinue) { exit 1 }" >nul 2>nul
 if errorlevel 1 (
@@ -112,23 +148,29 @@ if /I "%CHECK_ONLY%"=="YES" (
   exit /b 0
 )
 
-if /I "%OFFLINE%"=="NO" if not defined TEST_ARG (
-  "%VENV_PY%" -B -X utf8 -m app.updates --startup
-  if errorlevel 10 exit /b 0
-)
+if "%OFFLINE%"=="YES" goto :browser
+if defined TEST_ARG goto :browser
+"%VENV_PY%" -B -X utf8 -m app.updates --startup
+if "%errorlevel%"=="10" exit /b 0
 
+:browser
 if /I "%OPEN_BROWSER%"=="ASK" (
   choice /C SN /N /M "Abrir NOVA DECK en el navegador del PC? [S/N]: "
   if errorlevel 2 (set "OPEN_BROWSER=NO") else set "OPEN_BROWSER=YES"
 )
-if /I "%OPEN_BROWSER%"=="YES" (
-  echo Abriendo navegador cuando el servidor este listo...
-  start "" powershell.exe -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 2; Start-Process 'http://localhost:%PORT%'"
-)
+if /I "%OPEN_BROWSER%"=="YES" set "BROWSER_ARG=--browser"
+if not "%OPEN_BROWSER%"=="YES" set "BROWSER_ARG="
 
 echo Iniciando servidor...
-"%VENV_PY%" -B -X utf8 -m app.main --host 0.0.0.0 --port %PORT% %TEST_ARG% %TELEMETRY_ARG%
+if "%MODE%"=="DEMO" goto :demo
+"%VENV_PY%" -B -X utf8 -m app.main --host 0.0.0.0 --port %PORT% %TEST_ARG% %TELEMETRY_ARG% %BROWSER_ARG%
 set "SERVER_EXIT=%errorlevel%"
+goto :finished
+:demo
+if "%OPEN_BROWSER%"=="YES" start "" powershell.exe -NoProfile -WindowStyle Hidden -Command "for($i=0;$i -lt 30;$i++){try{$r=Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:%PORT%/api/status' -TimeoutSec 1; if(($r.Content | ConvertFrom-Json).force_test_mode){Start-Process 'http://127.0.0.1:%PORT%/';break}}catch{}; Start-Sleep -Milliseconds 500}"
+"%VENV_PY%" -B -X utf8 -m tools.preview --host 0.0.0.0 --port %PORT% --cockpit all --telemetry-demo
+set "SERVER_EXIT=%errorlevel%"
+:finished
 echo.
 if "%SERVER_EXIT%"=="0" (
   echo NOVA DECK se detuvo correctamente.
