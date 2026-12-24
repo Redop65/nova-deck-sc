@@ -102,6 +102,45 @@ async def wait_for_stream(service):
             await asyncio.sleep(.01)
 
 
+@pytest.mark.parametrize("locked,local_test", [(False, False), (True, False), (False, True)])
+def test_live_controls_independent_from_read_only_stream(
+    config_path, settings_path, monkeypatch, locked, local_test
+):
+    reader = FakeReader()
+    monkeypatch.setattr(telemetry, "_make_reader", lambda demo: reader)
+    service = TelemetryService("live", passphrase="fixture-only")
+    app = create_app(config_path, locked, settings_path=settings_path, telemetry=service, telemetry_lan=True)
+    calls = []
+    monkeypatch.setattr(app.state.keyboard, "send", lambda *a, **kw: calls.append("key"))
+    monkeypatch.setattr(app.state.keyboard, "send_sequence", lambda *a, **kw: calls.append("macro"))
+    monkeypatch.setattr(app.state.obs, "execute", lambda *a, **kw: calls.append("obs"))
+    # AFK captures the original bound method during construction. Stub it separately.
+    monkeypatch.setattr(app.state.afk, "_send_key", lambda key: calls.append("cycle"))
+    initial = app.state.backup.store.revision()
+    simulated = locked or local_test
+    with TestClient(app, base_url="http://192.168.1.2:8765", client=("192.168.1.9", 51111)) as client:
+        client.portal.call(wait_for_stream, service)
+        assert client.get("/api/status").json()["force_test_mode"] is locked
+        for speed in (0, 150):
+            reader.data["speed"] = speed
+            assert client.get("/api/mfd/telemetry").json()["data"]["speed"] == speed
+        assert not calls and not client.get("/api/afk").json()["enabled"]
+        for button_id in ("landing-gear", "mobiglas-to-map", "obs-record"):
+            command = client.post("/api/commands", json={"button_id": button_id, "test_mode": local_test})
+            assert command.json()["test_mode"] is simulated
+        assert calls == ([] if simulated else ["key", "macro", "obs"])
+        started = client.put("/api/afk", json={"enabled": True, "test_mode": local_test}).json()
+        assert started["enabled"] and started["test_mode"] is simulated
+        reader.status = "STALE"
+        assert client.get("/api/mfd/telemetry").json()["status"] == "STALE"
+        assert client.get("/api/afk").json()["enabled"]
+        assert client.post("/api/actions/cancel").json()["afk_stopped"]
+        assert not client.get("/api/afk").json()["enabled"]
+        assert calls == ([] if simulated else ["key", "macro", "obs"])
+    assert reader.closed and len(reader.calls) == 1
+    assert app.state.backup.store.revision() == initial
+
+
 def test_live_single_reader_does_not_affect_deck_mfd_or_backups(
     config_path, settings_path, monkeypatch, caplog
 ):

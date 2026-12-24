@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 import webbrowser
 from unittest.mock import AsyncMock
 
@@ -6,6 +7,23 @@ import pytest
 import uvicorn
 
 from app import launcher, main
+
+
+def test_windows_live_and_locked_entrypoints():
+    root = Path(__file__).resolve().parents[1]
+    startup = (root / "start.bat").read_text(encoding="utf-8")
+    assert 'if "%SELECTION%"=="12" set "MODE=LIVE"' in startup
+    live = startup.split('if "%MODE%"=="LIVE" (', 1)[1].split('if "%MODE%"=="TEST" (', 1)[0]
+    assert 'set "TELEMETRY_ARG=--telemetry live --telemetry-lan"' in live
+    assert 'set "TEST_ARG=' not in live
+    assert 'if /I "%~1"=="--test-mode" set "TEST_ARG=--test-mode"' in startup
+    assert 'if "%MODE%"=="TEST" (\n  set "TEST_ARG=--test-mode"' in startup
+    assert 'if "%MODE%"=="DEMO" goto :demo' in startup
+    assert "-m tools.preview" in startup
+    assert "-m app.main --host 0.0.0.0 --port %PORT% %TEST_ARG% %TELEMETRY_ARG%" in startup
+    installer = (root / "windows/nova.iss").read_text(encoding="utf-8")
+    shortcut = next(line for line in installer.splitlines() if "LIVE solo lectura" in line)
+    assert 'Parameters: "--live --test-mode"' in shortcut
 
 
 @pytest.mark.parametrize("choice,code", [("1", 11), ("2", 12), ("3", 13), ("4", 14), ("0", 0)])

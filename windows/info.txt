@@ -2,9 +2,9 @@ NOVA DECK SC - Proyecto gratuito e independiente. Sin respaldo ni soporte de RSI
 
 Cierra NOVA antes de instalar o actualizar. Los perfiles, ajustes, datos y respaldos de una instalacion anterior de NOVA 2 se conservan. Si usabas una carpeta de GitHub, exporta tu configuracion e importala despues de instalar. Los secretos OBS e iconos propios se trasladan por separado.
 
-El panel normal permite enviar teclas y controlar OBS desde tu red local. No tiene inicio de sesion. Usa solo redes privadas de confianza. No abras puertos en el router. No uses ciclos automaticos ni macros prohibidas en el juego.
+NORMAL y LIVE permiten enviar teclas y controlar OBS desde tu red local. El panel no tiene inicio de sesion. Usa solo redes privadas de confianza. No abras puertos en el router. No uses ciclos automaticos ni macros prohibidas en el juego.
 
-Abre NOVA DECK SC y selecciona 1 NORMAL, 2 LIVE, 3 DEMO, 4 TEST, 5 Buscar actualizaciones o 0 Salir. LIVE, DEMO y TEST bloquean las salidas reales de teclado y OBS.
+Abre NOVA DECK SC y selecciona 1 NORMAL, 2 LIVE, 3 DEMO, 4 TEST, 5 Buscar actualizaciones o 0 Salir. DEMO, TEST y el acceso directo "NOVA - LIVE solo lectura (red privada)" bloquean las salidas reales de teclado y OBS.
 
 La telemetria es opcional. LIVE solo lee datos locales y comparte un resumen con los dispositivos de tu red privada. No guarda las lecturas. Si marcas Recordar en este equipo, la frase validada se guarda en el Administrador de credenciales de tu usuario de Windows, no en los perfiles ni respaldos. Usa Olvidar clave para borrarla antes de desinstalar. No introduzcas tu clave de cuenta RSI.
 

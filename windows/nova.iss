@@ -50,7 +50,7 @@ Source: "..\.nova-build\templates\config\settings.example.json"; DestDir: "{app}
 #ifndef Smoke
 [Icons]
 Name: "{userprograms}\NOVA DECK SC\NOVA DECK SC"; Filename: "{app}\start.bat"; Parameters: "--browser"; WorkingDir: "{app}"; Comment: "Menu NORMAL, LIVE, DEMO, TEST y actualizaciones"
-Name: "{userprograms}\NOVA DECK SC\NOVA - LIVE solo lectura (red privada)"; Filename: "{app}\start.bat"; Parameters: "--live"; WorkingDir: "{app}"
+Name: "{userprograms}\NOVA DECK SC\NOVA - LIVE solo lectura (red privada)"; Filename: "{app}\start.bat"; Parameters: "--live --test-mode"; WorkingDir: "{app}"
 Name: "{userprograms}\NOVA DECK SC\NOVA - Probar cabina"; Filename: "{app}\probar-cabina.bat"; WorkingDir: "{app}"
 Name: "{userprograms}\NOVA DECK SC\NOVA - Buscar actualizaciones"; Filename: "{app}\actualizar-nova.bat"; WorkingDir: "{app}"
 Name: "{userprograms}\NOVA DECK SC\NOVA - Sin conexion a GitHub"; Filename: "{app}\start.bat"; Parameters: "--offline --browser"; WorkingDir: "{app}"

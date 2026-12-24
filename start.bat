@@ -18,7 +18,7 @@ if "%~1"=="" goto :args_done
 if /I "%~1"=="--browser" set "OPEN_BROWSER=YES"
 if /I "%~1"=="--no-browser" set "OPEN_BROWSER=NO"
 if /I "%~1"=="--normal" set "MODE=NORMAL"
-if /I "%~1"=="--test-mode" set "MODE=TEST"
+if /I "%~1"=="--test-mode" set "TEST_ARG=--test-mode"
 if /I "%~1"=="--live" set "MODE=LIVE"
 if /I "%~1"=="--demo" set "MODE=DEMO"
 if /I "%~1"=="--check" set "CHECK_ONLY=YES"
@@ -28,6 +28,9 @@ shift
 goto :parse_args
 
 :args_done
+rem Explicit simulation always wins, regardless of argument order.
+if defined TEST_ARG if "%MODE%"=="MENU" set "MODE=TEST"
+if defined TEST_ARG if "%MODE%"=="NORMAL" set "MODE=TEST"
 title NOVA DECK // SC
 echo.
 echo ============================================================
@@ -56,8 +59,14 @@ if "%MODE%"=="MENU" goto :fail
 :selected
 if "%MODE%"=="LIVE" (
   set "TELEMETRY_ARG=--telemetry live --telemetry-lan"
-  set "TEST_ARG=--test-mode"
-  set "MODE_LABEL=TELEMETRIA LIVE - SOLO LECTURA - RED PRIVADA"
+  if defined TEST_ARG (
+    set "MODE_LABEL=LIVE - TELEMETRIA SOLO LECTURA - TEST LOCK"
+    echo [LIVE] TEST LOCK: no se envian teclas ni comandos OBS.
+  ) else (
+    set "MODE_LABEL=LIVE - TELEMETRIA SOLO LECTURA + CONTROLES NORMALES"
+    echo [LIVE] El panel puede enviar teclas y controlar OBS. Solo red privada.
+    echo [LIVE] No uses automatizacion del juego ni macros prohibidas.
+  )
   echo [LIVE] En el juego: Local Services Access = Local Only, Game Telemetry = Yes.
   echo [LIVE] Game Telemetry Actions = No. Ingresa la frase del juego en la ventana de NOVA.
 )
@@ -149,6 +158,7 @@ if /I "%CHECK_ONLY%"=="YES" (
 )
 
 if "%OFFLINE%"=="YES" goto :browser
+if "%MODE%"=="LIVE" goto :browser
 if defined TEST_ARG goto :browser
 "%VENV_PY%" -B -X utf8 -m app.updates --startup
 if "%errorlevel%"=="10" exit /b 0

@@ -4,7 +4,7 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 2 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.3-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.4-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
 2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
@@ -17,13 +17,15 @@ En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga 
 | Opción | Uso |
 |---|---|
 | 1 · NORMAL | Control del PC con los perfiles instalados, sin telemetría. No pide clave. |
-| 2 · LIVE | Telemetría real de solo lectura en la red privada. Usa los perfiles instalados. |
+| 2 · LIVE | Mismos controles y perfiles que NORMAL, más telemetría real de solo lectura en la red privada. |
 | 3 · DEMO | Cabinas con datos simulados y perfiles temporales. Abre MFD → Default. Puerto 18766. |
 | 4 · TEST | Prueba los controles sin enviar acciones y sin telemetría. |
 | 5 · Actualizaciones | Comprueba GitHub sin iniciar el servidor. Si no instalas nada, vuelve al menú. |
 | 0 · Salir | Cierra sin iniciar un servidor. |
 
-LIVE, DEMO y TEST bloquean las salidas reales de teclado y OBS. En LIVE y TEST los cambios guardados con el editor sí persisten. Para cambiar de modo, detén la consola con Ctrl+C y vuelve a abrir NOVA.
+**NORMAL y LIVE permiten acciones reales** desde los dispositivos de la red. El lector no envía órdenes al juego, ni activa botones, macros o AFK al recibir datos. Se respeta el TEST MODE guardado en cada navegador. AFK empieza apagado en cada arranque y no se reanuda al cambiar de modo. No uses automatización para evitar la desconexión por inactividad ni macros prohibidas en el juego.
+
+**DEMO, TEST y Probar cabina** bloquean las salidas reales. Para ver telemetría real con ese mismo bloqueo en todo el servidor usa `start.bat --live --test-mode` o el acceso directo **NOVA - LIVE solo lectura (red privada)** del instalador actualizado. Verifica **TEST LOCK** en el panel. En LIVE y TEST los cambios guardados con el editor sí persisten. Para cambiar de modo, detén la consola con Ctrl+C y vuelve a abrir NOVA.
 
 ### Conectar LIVE en Windows
 

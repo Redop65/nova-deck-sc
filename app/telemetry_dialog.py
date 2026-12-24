@@ -58,7 +58,7 @@ class Dialog:
             self.controls.append(b)
             return b
 
-        label(frame, "NOVA DECK   //   LIVE      ·      SOLO LECTURA", CYAN, 10, "bold").grid(sticky="ew")
+        label(frame, "NOVA DECK   //   LIVE      ·      TELEMETRÍA DE SOLO LECTURA", CYAN, 10, "bold").grid(sticky="ew")
         label(frame, "Conectar telemetría", TEXT, 19, "bold").grid(sticky="ew", pady=(5, 0))
         label(frame, "Usa la Game Telemetry Passphrase del juego, no tu contraseña RSI.").grid(sticky="ew")
         bar = tk.Frame(frame, bg=BG)

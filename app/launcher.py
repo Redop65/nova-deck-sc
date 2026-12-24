@@ -11,14 +11,15 @@ def menu():
   NOVA DECK // SC                         v{APP_VERSION}
   ---------------------------------------------------------
   [1] NORMAL   Panel de control sin telemetría
-  [2] LIVE     Telemetría del juego en solo lectura
+  [2] LIVE     Controles normales + telemetría de solo lectura
   [3] DEMO     Instrumentos simulados y perfiles temporales
   [4] TEST     Probar el panel sin enviar acciones
 
   [5] Buscar actualizaciones en GitHub
   [0] Salir
   ---------------------------------------------------------
-  LIVE, DEMO y TEST bloquean teclado y OBS. Solo red privada.
+  NORMAL y LIVE permiten teclado y OBS. Solo red privada.
+  DEMO y TEST bloquean las salidas reales.
 """)
         try:
             choice = input("  Selecciona una opción y pulsa Enter: ").strip()
