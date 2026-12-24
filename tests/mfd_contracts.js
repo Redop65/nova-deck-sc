@@ -277,6 +277,16 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
         for (let n = 0; n < 6; n++) await Promise.resolve();
       } };
   }
+  await test("AUTO prioritizes a saved Hull C, otherwise follows its factory cockpit", async () => {
+    const factory = { ...cabin("hullc", "default", "-factory"), factory: true };
+    for (const saved of [false, true]) {
+      const f = following(saved ? [factory, cabin("hullc")] : [factory]);
+      await f.view.mount(); f.set("followSelect", "auto"); await f.detect("hullc");
+      equal(f.screenSelect.value, saved ? "hullc-cockpit-bridge" : factory.bridgeId);
+      assert(f.shipStatus.textContent.includes("HULL C"));
+      equal(f.nav.deckPage("default"), "combat");
+    }
+  });
   await test("AUTO is local, persists, and never changes DECK or a manual peer", async () => {
     const a = following([cabin("polaris")]), b = following([cabin("polaris")]);
     await a.view.mount(); await b.view.mount(); a.set("followSelect", "auto");

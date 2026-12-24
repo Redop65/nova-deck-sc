@@ -213,6 +213,7 @@
             <option value="manual">MANUAL</option><option value="auto">AUTO</option>
           </select></label>
           <label><small>SHIP PROFILE</small><select id="mfd-profile-select" aria-label="MFD ship profile"></select></label>
+          <label hidden id="mfd-cabin-field"><small>CABINA</small><select id="mfd-cabin-select" aria-label="Cabina de nave"></select></label>
           <label><small>SCREEN</small><select id="mfd-screen-select" aria-label="MFD screen"></select></label>
           <label><small>DEVICE LAYOUT</small><select id="mfd-layout-select" aria-label="MFD device layout">
             <option value="auto">Auto</option><option value="phone-portrait">Celular vertical</option>
@@ -221,6 +222,10 @@
           </select></label>
         </div>
       </header>
+      <div id="mfd-factory" hidden>
+        <button type="button" id="mfd-customize" class="mfd-widget-control">PERSONALIZAR CABINA</button>
+        <span>FÁBRICA // Registros temporales hasta recargar. Personaliza antes de ingresar datos permanentes.</span>
+      </div>
       <aside class="mfd-notice" aria-label="Estado de desarrollo MFD">
         <strong>EN DESARROLLO</strong><span>Widgets manuales y acciones DECK. <span id="mfd-no-feed">Sin telemetría de Star Citizen. </span>TEST MODE se selecciona en DECK.</span>
       </aside>

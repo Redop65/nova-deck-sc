@@ -344,7 +344,16 @@ export function createMfdDesigner({ root, document, client, getProfiles, confirm
   }
   return {
     get editing() { return opened; }, get draft() { return draft; }, get pending() { return busy; },
-    async open(profileId) { active = true; opened = true; if (!draft) await load(profileId); else render(); },
+    async open(profileId, templateId) {
+      active = true; opened = true;
+      if (templateId && draft?.dirty) {
+        render(); show("Hay un borrador pendiente. Guárdalo o descártalo antes de personalizar una cabina.", true); return;
+      }
+      if (!draft || templateId) await load(profileId); else render();
+      if (active && templateId && !error && templates) {
+        templating = true; clear(); root.hidden = true; await templates.open(profileId, templateId);
+      }
+    },
     resume() { active = true; if (templating) templates.resume(); else render(); },
     suspend() { active = false; clear(); templates?.suspend(); root.hidden = true; },
     returnFromTemplates(result) {

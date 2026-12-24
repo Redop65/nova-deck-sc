@@ -64,7 +64,7 @@ def cockpit(ship, occupied, operations):
     ]
     # A collision on any station numbers the whole set, not just that screen.
     def screen_id(key, number):
-        return f"{ship.lower()}-cockpit-{key}" + (f"-{number}" if number > 1 else "")
+        return f"{ship.lower().replace(' ', '')}-cockpit-{key}" + (f"-{number}" if number > 1 else "")
 
     number = 1
     while any(screen_id(key, number) in occupied for key, *_ in stations):

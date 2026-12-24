@@ -4,7 +4,29 @@ import { createCockpitFollow } from "./cockpit-follow.js";
 export function createMfdView({ root, profileSelect, screenSelect, heading, profileName, navigation, getProfiles, getDefaultProfile,
   loadScreens, layoutSelect, layoutStatus, status, description, workspace, retry, chooseLayout,
   getViewport = () => ({ width: 1, height: 1 }), subscribeResize = () => {}, onError, document, widgetHost,
-  designer, designOpen, runtimeRoot, telemetry, followSelect, shipStatus }) {
+  designer, designOpen, runtimeRoot, telemetry, followSelect, shipStatus, cabinSelect, factoryNotice, customize }) {
+  let cabins = [], factory = new Map();
+  const currentCabin = id => cabins.find(c => c.screenIds.includes(id));
+  function catalogue(result) {
+    factory = new Map((result.factoryScreens || []).map(s => [s.id, s]));
+    screens = [...result.screens, ...factory.values()];
+    cabins = (result.cockpits || []).filter(c => c.profileId === selectedProfile);
+    if (cabinSelect) {
+      cabinSelect.parentElement.hidden = !cabins.length;
+      const entries = cabins.map(c => ({ id: c.bridgeId, name: c.factory ? c.name + " · Fábrica"
+        : screens.find(s => s.id === c.bridgeId)?.name.split(" //")[0] || c.shipId }));
+      if (result.screens.some(s => !currentCabin(s.id))) entries.unshift({ id: "", name: "MIS PANTALLAS" });
+      options(cabinSelect, entries);
+    }
+  }
+  function stations(id) {
+    const cabin = currentCabin(id);
+    if (factoryNotice) factoryNotice.hidden = !factory.has(id);
+    if (cabinSelect) cabinSelect.value = cabin?.bridgeId || "";
+    options(screenSelect, !cabinSelect ? screens : screens.filter(s =>
+      cabin ? cabin.screenIds.includes(s.id) : !factory.has(s.id) && !currentCabin(s.id)));
+    screenSelect.value = id;
+  }
   let mounted = false, generation = 0, screens = [], selectedProfile = null;
   let displayedScreen = null;
   const follow = createCockpitFollow({
@@ -17,10 +39,10 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
       if (!profile || !next?.some(s => s.id === target.bridgeId)) return false;
       if (result) {
         selectedProfile = profile.id; profileSelect.value = profile.id; profileName.textContent = profile.name;
-        screens = next; options(screenSelect, screens); screenSelect.disabled = false;
+        catalogue(result); screenSelect.disabled = false;
         message("Configuración MFD cargada // Datos manuales y comandos.");
       }
-      screenSelect.value = target.bridgeId;
+      stations(target.bridgeId);
       selectScreen(false);
       return true;
     },
@@ -62,6 +84,7 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
     }
     layout();
     if (selected) void widgetHost?.mount({ profileId: selectedProfile, screenId: selected.id,
+      factoryScreen: factory.get(selected.id),
       layoutVariant: chooseLayout?.(getViewport(), navigation.snapshot().mfdLayout) || "desktop" });
     else widgetHost?.unmount();
   }
@@ -80,6 +103,8 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
     telemetry?.stop();
     widgetHost?.unmount();
     screens = []; displayedScreen = null; screenSelect.disabled = true; options(screenSelect, []);
+    if (cabinSelect) cabinSelect.parentElement.hidden = true;
+    if (factoryNotice) factoryNotice.hidden = true;
     heading.textContent = "Cargando MFD"; message("Cargando configuración local…");
     if (description) description.textContent = "";
     layout();
@@ -87,12 +112,11 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
       const result = await loadScreens(profile);
       if (!mounted || current !== generation) return;
       if (result.profileId !== profile || !Array.isArray(result.screens)) throw new Error("Catálogo MFD incompatible.");
-      screens = result.screens;
-      options(screenSelect, screens);
+      catalogue(result);
       const selection = navigation.snapshot();
       const saved = resetSelection || (result.initialScreenId && selection.mfdProfile !== profile) ? null : selection.mfdScreen;
-      screenSelect.value = screens.some((screen) => screen.id === saved) ? saved
-        : screens.some((screen) => screen.id === result.initialScreenId) ? result.initialScreenId : (screens[0]?.id || "");
+      stations(screens.some((screen) => screen.id === saved) ? saved
+        : screens.some((screen) => screen.id === result.initialScreenId) ? result.initialScreenId : (screens[0]?.id || ""));
       screenSelect.disabled = !screens.length; selectScreen();
       message(result.status === "missing" ? "mfd.json no existe. DECK sigue disponible; no se creó ni sobrescribió ningún archivo."
         : screens.length ? "Configuración MFD cargada // Datos manuales y comandos." : "Este perfil no tiene pantallas. No se cargarán pantallas de otra nave.");
@@ -114,6 +138,16 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
       void load(true);
     } catch (error) { onError(error); }
   });
+  cabinSelect?.addEventListener("change", () => {
+    if (!mounted || designer?.editing) return;
+    if (widgetHost?.busyForNavigation) {
+      cabinSelect.value = currentCabin(displayedScreen)?.bridgeId || "";
+      message("Guarda o recarga el registro pendiente antes de cambiar de cabina.", true); return;
+    }
+    const id = cabinSelect.value || screens.find(s => !factory.has(s.id) && !currentCabin(s.id))?.id || screens[0]?.id;
+    follow.manualSelection({ profileId: selectedProfile, screenId: id });
+    stations(id); selectScreen();
+  });
   screenSelect.addEventListener("change", () => {
     if (!mounted || designer?.editing) return;
     try {
@@ -123,11 +157,16 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
   });
   layoutSelect?.addEventListener("change", () => { navigation.setMfdLayout(layoutSelect.value); layout(); });
   retry?.addEventListener("click", () => { if (mounted) void load(); });
-  designOpen?.addEventListener("click", async () => {
+  async function openDesigner(templateId) {
     if (!mounted || !designer || designer.editing) return;
     ++generation; follow.stop(); telemetry?.stop(); widgetHost?.unmount();
     if (runtimeRoot) runtimeRoot.hidden = true;
-    try { await designer.open(selectedProfile); if (designOpen) designOpen.disabled = true; } catch (error) { onError(error); }
+    try { await designer.open(selectedProfile, templateId); if (designOpen) designOpen.disabled = true; } catch (error) { onError(error); }
+  }
+  designOpen?.addEventListener("click", () => openDesigner());
+  customize?.addEventListener("click", () => {
+    const cabin = currentCabin(displayedScreen);
+    if (cabin?.factory) return openDesigner(cabin.shipId + "-cockpit");
   });
   subscribeResize(layout); // One listener per view factory, no polling.
   return {

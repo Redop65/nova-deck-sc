@@ -135,6 +135,7 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=F
             stack.enter_context(patch.object(main, "local_ip", lambda: "127.0.0.1"))
             application = main.create_app(directory / "buttons.json", force_test_mode=True, settings_path=directory / "settings.json")
             if cockpit:
+                application.state.temporary_cockpit = True
                 from app.persistence import atomic_json_write
                 from app.mfd.templates.service import TEMPLATES
                 service = application.state.mfd

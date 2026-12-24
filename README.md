@@ -4,7 +4,7 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 2 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.0.4-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.1.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
 2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
@@ -69,11 +69,17 @@ Solo evalúa lecturas mientras la pantalla del widget está abierta. Si faltan d
 
 **—** significa que el dato falta o está fuera del rango aceptado. No equivale a cero ni implica una desconexión. Cada lectura se recupera con la siguiente muestra válida. En **Vuelo**, RADAR indica altura sobre el terreno, no distancia al destino Quantum. NOVA acepta de 0 a 10.000.000 m como límite defensivo de visualización, no como especificación de la nave. A partir de 10.000 m se muestran km. El salto Quantum por sí solo no oculta el radar.
 
+## Cabinas integradas (2.1.0)
+
+En **start.bat → NORMAL o LIVE → MFD**, elige **CABINA** y después **SCREEN**. Reclaimer, Vulture, Prospector, Polaris, Corsair y Hull C están disponibles sin modificar tus perfiles. **MIS PANTALLAS** vuelve a los diseños del perfil. Hull C incluye Puente, Sistemas, Carga y Ruta. Los registros de carga y ruta son manuales, no inventario del juego.
+
+En una cabina de fábrica los registros son temporales de la pestaña. Para guardar de forma permanente, antes de introducir datos elige **PERSONALIZAR CABINA → PREVISUALIZAR PLANTILLA → INCORPORAR PLANTILLA**. Confirma el destino: se añade una copia editable con respaldo, sin reemplazar diseños. Los datos temporales no se transfieren. Las copias se guardan con los perfiles y se incluyen en los backups; las plantillas de fábrica provienen de la aplicación.
+
 ## Cambio de cabina por nave (Fase 7C.6)
 
-En **MFD → SHIP TRACKING**, **MANUAL** conserva tu elección y **AUTO** sigue la nave detectada por la telemetría. Cada navegador guarda su preferencia. AUTO solo navega por cabinas ya incorporadas; no instala plantillas, no modifica DECK y espera si hay registros sin guardar. **DEVICE LAYOUT** sigue controlando únicamente el tamaño de pantalla.
+En **MFD → SHIP TRACKING**, **MANUAL** conserva tu elección y **AUTO** sigue la nave detectada por la telemetría. Cada navegador guarda su preferencia. AUTO prioriza las cabinas personalizadas y usa la de fábrica si no hay ninguna instalada; no instala plantillas, no modifica DECK y espera si hay registros sin guardar. **DEVICE LAYOUT** sigue controlando únicamente el tamaño de pantalla.
 
-Para probarlo sin modificar perfiles, abre [probar-cabina.bat](probar-cabina.bat), elige **6 · Todas las cabinas**, DEMO o LIVE, y abre [el panel temporal](http://127.0.0.1:18766/) → **MFD → Default → SHIP TRACKING → AUTO**. Consulta la [guía de detección y cambio de cabina](docs/phase-7c6.md).
+Para probarlo sin modificar perfiles, abre [probar-cabina.bat](probar-cabina.bat), elige **7 · Todas las cabinas**, DEMO o LIVE, y abre [el panel temporal](http://127.0.0.1:18766/) → **MFD → Default → SHIP TRACKING → AUTO**. Consulta la [guía de detección y cambio de cabina](docs/phase-7c6.md).
 
 ## Cabinas Vulture, Prospector, Polaris y Corsair (Fase 7C.5)
 

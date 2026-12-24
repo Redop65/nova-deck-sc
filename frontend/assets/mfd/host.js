@@ -8,6 +8,17 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
   let generation = 0, active = false, widgets = [], screen = null, variant = "desktop", resources = [];
   const cards = new Map(), layout = createLayoutRenderer({ root, getWidth });
   const sessions = new Map();
+  // Factory stations never address the persistent widget API or execute controls.
+  const temporary = new Map();
+  function factorySession({ profileId, screenId, widgetId }) {
+    const key = JSON.stringify([profileId, screenId, widgetId]);
+    const snapshot = () => ({ datum: temporary.get(key) || null });
+    return { snapshot, pending: false, reload: async () => snapshot(), async save(value) {
+      temporary.set(key, { value, source: "manual", updatedAt: new Date().toISOString(),
+        provenance: "Temporal en esta pestaña · no se guarda en el perfil" });
+      return snapshot();
+    } };
+  }
   function sessionFor(scope, config, create) {
     const key = JSON.stringify([scope.profileId, scope.screenId, scope.widgetId, config]);
     if (!sessions.has(key)) {
@@ -28,12 +39,13 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
     const plan = layout.render(widgets, screen.layouts?.[variant], cards);
     if (summary) summary.textContent = plan.fallback ? `${variant} // STACK SEGURO · ${plan.reason}` : `${variant} // GRILLA LÓGICA`;
   }
-  async function mount({ profileId, screenId, layoutVariant }) {
+  async function mount({ profileId, screenId, layoutVariant, factoryScreen }) {
     clear(); active = true; const ticket = generation; variant = layoutVariant;
     const alive = () => active && ticket === generation;
     if (summary) summary.textContent = "Cargando widgets locales…";
     try {
-      const result = await loadRuntime({ profileId, screenId });
+      const result = factoryScreen ? { profileId, screenId, screen: factoryScreen, revision: "factory",
+        widgets: factoryScreen.widgets.map(w => ({ ...w, valid: true })) } : await loadRuntime({ profileId, screenId });
       if (!alive()) return;
       if (result.profileId !== profileId || result.screenId !== screenId || result.screen?.id !== screenId || !Array.isArray(result.widgets) || !result.revision) throw new Error("Respuesta de widgets fuera de la pantalla solicitada.");
       widgets = result.widgets; screen = result.screen;
@@ -51,7 +63,10 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
           if (widget.dataError) throw new Error(widget.dataError);
           const scope = Object.freeze({ profileId, screenId, widgetId: widget.id });
           const definition = screen.widgets.find((entry) => entry.id === widget.id);
-          const session = type.capabilities.includes("read-data") ? createDataSession({ scope, definition, datum: widget.datum, revision: result.revision, readData, writeData, alive }) : null;
+          if (factoryScreen && !["operations-checklist", "manual-data-display"].includes(widget.kind)
+              && !type.capabilities.includes("read-telemetry")) throw Error("Control no disponible en cabina de fábrica.");
+          const session = !type.capabilities.includes("read-data") ? null : factoryScreen ? factorySession(scope)
+            : createDataSession({ scope, definition, datum: widget.datum, revision: result.revision, readData, writeData, alive });
           const instance = type.capabilities.includes("read-telemetry")
             ? type.mount({ root: card, widget, ui, alive, subscribeTelemetry,
                 sessionFor: create => sessionFor(scope, widget.config, create) })

@@ -36,7 +36,7 @@ class MasterWarningConfig(InstrumentConfig):
     hydrogen: Threshold = 25
     quantum: Threshold = 20
     oxygen: Threshold = 30
-    priority: Literal["auto", "standard", "reclaimer", "vulture", "prospector", "polaris", "corsair"] = "auto"
+    priority: Literal["auto", "standard", "reclaimer", "vulture", "prospector", "polaris", "corsair", "hullc"] = "auto"
 
 
 class ActionReference(StrictModel):

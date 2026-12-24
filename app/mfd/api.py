@@ -12,7 +12,7 @@ from app.mfd.models import DocumentError
 from app.mfd.service import MfdService
 from app.mfd.runtime import WidgetRuntime
 from app.mfd import telemetry
-from app.mfd.cockpits import installed_cockpits
+from app.mfd.cockpits import factory_cockpits, installed_cockpits
 from app.mfd.designer import DesignerService, ConfirmationRequired
 from app.mfd.templates.service import TEMPLATES, TemplateService, TemplateConfirmationRequired
 
@@ -120,7 +120,7 @@ def install_mfd_api(app):
         return JSONResponse(snapshot, headers=headers)
 
     @router.get("/profiles/{profile_id}/screens")
-    def screens(profile_id: str, request: Request, response: Response):
+    def screens(profile_id: str, request: Request, response: Response, fleet: bool = False):
         with service.store.locked():
             if profile_id not in service.profile_ids():
                 raise HTTPException(404, "Perfil DECK no encontrado")
@@ -131,7 +131,13 @@ def install_mfd_api(app):
                        "documentRevision": data["revision"]}
             if telemetry.available(request):
                 payload["telemetryAvailable"] = True
+            if fleet or payload.get("telemetryAvailable"):
                 payload["cockpits"] = installed_cockpits(data["profiles"])
+            if fleet and not getattr(app.state, "temporary_cockpit", False):
+                payload["factoryScreens"] = []
+                for cabin, stations in factory_cockpits(profile_id, selected["screens"]):
+                    payload["cockpits"].append(cabin)
+                    payload["factoryScreens"].extend(stations)
             return respond(response, payload)
 
     @router.get("/profiles/{profile_id}/screens/{screen_id}")

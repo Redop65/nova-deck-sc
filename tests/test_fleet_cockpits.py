@@ -16,6 +16,7 @@ SHIPS = {
     "prospector": ("mining", "refinery"),
     "polaris": ("command", "hangar"),
     "corsair": ("exploration", "surface"),
+    "hullc": ("cargo", "route"),
 }
 
 
@@ -32,7 +33,7 @@ def test_ship_install_matches_preview_and_validates_in_designer(app_factory, shi
     with local_client(app) as client:
         catalogue = client.get("/api/mfd/templates").json()
         info = next(t for t in catalogue["templates"] if t["id"] == tid)
-        assert info["name"] == f"{ship.title()} // Cabina"
+        assert info["name"] == f"{'Hull C' if ship == 'hullc' else ship.title()} // Cabina"
         headers = revision(client)
         assert client.post(url + "/preview", headers=headers, json=choice(new=True)).status_code == 422
         assert client.put(url, headers=headers, json=body).status_code == 409
@@ -80,7 +81,7 @@ def test_fleet_namespaces_and_fresh_copies():
         assert len(repeated[0]["widgets"]) == 3
         assert all(s["id"].endswith("-2") for s in repeated)
         occupied.update(s["id"] for s in screens + repeated)
-    assert len(occupied) == 40
+    assert len(occupied) == 48
 
 
 @pytest.mark.parametrize("ship", ["reclaimer", *SHIPS])

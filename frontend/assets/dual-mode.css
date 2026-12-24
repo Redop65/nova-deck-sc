@@ -30,6 +30,10 @@ body[data-app-mode="mfd"] main { padding-bottom: calc(24px + var(--safe-bottom))
 .mfd-header h1 { margin-block: 8px; }
 .mfd-profile-name { margin: 0; color: var(--muted); font-size: 11px; }
 .mfd-controls { display: flex; flex-wrap: wrap; gap: 14px; }
+.mfd-controls label[hidden] { display: none; }
+.mfd-controls select { min-width: 0; max-width: 100%; }
+#mfd-factory:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 10px; color: var(--cyan); font: 12px/1.5 var(--font-ui); }
+#mfd-factory span { flex: 1 1 210px; }
 .mfd-controls label { display: grid; gap: 7px; min-width: 150px; }
 .mfd-controls small { color: var(--muted); font-size: 8px; letter-spacing: .12em; }
 .mfd-controls select {

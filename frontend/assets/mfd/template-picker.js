@@ -109,7 +109,7 @@ export function createTemplatePicker({ root, document, client, confirm = () => f
     void host.mount({ profileId: previewSnapshot.profileId, screenId, layoutVariant: variant });
   }
   return {
-    open: async (id) => { active = true; root.hidden = false; try { await load(id); } catch (error) { message = error.message; busy = false; render(); } },
+    open: async (id, templateId) => { active = true; root.hidden = false; try { await load(id, templateId); } catch (error) { message = error.message; busy = false; render(); } },
     resume() { active = true; render(); }, suspend() { active = false; clear(); root.hidden = true; },
     close() { active = false; clear(); root.hidden = true; }, preview, install,
     get pending() { return busy; },

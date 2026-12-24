@@ -27,7 +27,9 @@ export function createCockpitFollow({ navigation, followSelect, shipStatus, tele
   }
   function destination(shipId) {
     const here = current();
-    const matches = catalogue.filter(item => item.shipId === shipId);
+    const available = catalogue.filter(item => item.shipId === shipId);
+    const saved = available.filter(item => !item.factory);
+    const matches = saved.length ? saved : available;
     const local = matches.filter(item => item.profileId === here.profileId);
     const candidates = local.length ? local : matches;
     if (candidates.some(item => contains(item, here))) return { note: "Cabina activa" };
@@ -64,7 +66,7 @@ export function createCockpitFollow({ navigation, followSelect, shipStatus, tele
       reset(); status("Nave sin identificar"); return;
     }
     const key = source + ":" + shipId;
-    const label = "NAVE // " + shipId.toUpperCase();
+    const label = "NAVE // " + (shipId === "hullc" ? "HULL C" : shipId.toUpperCase());
     if (!enabled()) { status(label); return; }
     if (key !== previous) {
       reset(); previous = key;

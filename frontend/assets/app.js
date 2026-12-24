@@ -81,6 +81,7 @@ const shell = createModeShell({
     const templates = createTemplatePicker({ root: document.querySelector("#mfd-template-picker"), document,
       client: createTemplateClient({ requestJson }), confirm: (message) => window.confirm(message),
       onBack: () => designer.returnFromTemplates(), onInstalled: (result) => {
+        if (result.templateId?.endsWith("-cockpit")) navigation.setMfd(result.profileId, result.screenIds[0]);
         state.profiles = result.profiles; renderProfileOptions(); designer.returnFromTemplates(result);
       } });
     designer = createMfdDesigner({ root: document.querySelector("#mfd-designer"), document, templates,
@@ -98,11 +99,13 @@ const shell = createModeShell({
     });
     mfdView = createMfdView({
       root: document.querySelector("#mfd-view"), profileSelect: document.querySelector("#mfd-profile-select"),
+      cabinSelect: document.querySelector("#mfd-cabin-select"), factoryNotice: document.querySelector("#mfd-factory"),
+      customize: document.querySelector("#mfd-customize"),
       followSelect: document.querySelector("#mfd-follow"), shipStatus: document.querySelector("#mfd-detected-ship"),
       screenSelect: document.querySelector("#mfd-screen-select"), heading: document.querySelector("#mfd-screen-title"),
       profileName: document.querySelector("#mfd-profile-name"), navigation, getProfiles: () => state.profiles,
       getDefaultProfile: () => state.activeProfile, onError, document,
-      loadScreens: (profile) => requestJson(`/api/mfd/profiles/${encodeURIComponent(profile)}/screens`),
+      loadScreens: (profile) => requestJson(`/api/mfd/profiles/${encodeURIComponent(profile)}/screens?fleet=true`),
       layoutSelect: document.querySelector("#mfd-layout-select"), layoutStatus: document.querySelector("#mfd-layout-status"),
       status: document.querySelector("#mfd-status"), description: document.querySelector("#mfd-description"),
       workspace: document.querySelector("#mfd-workspace"), retry: document.querySelector("#mfd-retry"), chooseLayout: chooseMfdLayout,

@@ -13,6 +13,7 @@ from tools.preview import isolated_preview
 
 @pytest.mark.parametrize("value,expected", [
     ("RSI Polaris Wikelo Special", "polaris"), ("rsi_polaris", "polaris"),
+    ("MISC_Hull_C", "hullc"), ("MISC_HullC", "hullc"), ("Hull C", "hullc"), ("Hull B", None),
     ("DRAK_Vulture", "vulture"), ("Drake Interplanetary Corsair", "corsair"),
     ("MISC_Prospector", "prospector"), ("AEGS_Reclaimer", "reclaimer"),
     ("  Aegis   Reclaimer ", "reclaimer"), ("Polaris", "polaris"),
@@ -69,6 +70,22 @@ def test_cockpit_index_uses_only_bridge_ids_and_groups_each_numbered_copy():
     assert all(c["profileId"] == "my-profile" and c["shipId"] == "polaris" for c in result)
 
 
+def test_factory_catalogue_is_virtual_and_does_not_shadow_custom_screens(app_factory):
+    app = app_factory()
+    with local_client(app) as client:
+        before = snapshot(app)
+        saved = client.get(SCREENS).json()
+        result = client.get(SCREENS + "?fleet=true").json()
+        assert result["screens"] == saved["screens"]
+        assert len(result["factoryScreens"]) == 24
+        assert len({s["id"] for s in result["factoryScreens"]}) == 24
+        assert sum(c.get("factory", False) for c in result["cockpits"]) == 6
+        assert all(w["kind"] != "action-group" for s in result["factoryScreens"] for w in s["widgets"])
+        assert "factoryScreens" not in saved
+        assert "factory-hullc" not in client.get("/api/backup/export").text
+        assert snapshot(app) == before
+
+
 def test_all_cockpits_in_preview_no_writes_no_actions(tmp_path, monkeypatch):
     with isolated_preview(tmp_path / "all", cockpit="all") as app:
         before = snapshot(app)
@@ -79,9 +96,10 @@ def test_all_cockpits_in_preview_no_writes_no_actions(tmp_path, monkeypatch):
             stub(app, guard)
             guard.setattr(app.state.telemetry, "snapshot", lambda: sample(data={"ship": "Aegis Reclaimer"}))
             result = client.get(SCREENS).json()
-            assert len(result["screens"]) == 20
+            assert len(result["screens"]) == 24
+            assert not client.get(SCREENS + "?fleet=true").json().get("factoryScreens")
             assert {entry["shipId"] for entry in result["cockpits"]} == {
-                "reclaimer", "polaris", "prospector", "vulture", "corsair"}
+                "reclaimer", "polaris", "prospector", "vulture", "corsair", "hullc"}
             assert client.get(PATH).json()["shipId"] == "reclaimer"
             for path in ("/api/status", "/api/backup/export", "/api/mfd/designer/profiles/default"):
                 assert '"shipId"' not in client.get(path).text

@@ -102,9 +102,33 @@ def _corsair():
     ]
 
 
+def _hull_c():
+    return [
+        checklist("transfer", "Transferencia de carga", [
+            ("dock", "Confirmar estación y zona de transferencia"),
+            ("spindle", "Verificar espacio y extensión del eje de carga"),
+            ("manifest", "Cotejar contenedores con el manifiesto"),
+        ]),
+        manual("goods", "Mercancía y contrato", text=True),
+        manual("loaded", "Carga embarcada"),
+        manual("delivered", "Carga entregada"),
+        manual("notes", "Incidencias de transferencia", text=True),
+    ], [
+        checklist("departure", "Salida y llegada", [
+            ("fuel", "Revisar combustible y escalas"),
+            ("clear", "Confirmar separación de la estación"),
+            ("arrival", "Coordinar descarga y atraque"),
+        ]),
+        manual("origin", "Estación de origen", text=True),
+        manual("destination", "Estación de destino", text=True),
+        manual("stop", "Escala de combustible", text=True),
+        manual("escort", "Escolta y canal de coordinación", text=True),
+    ]
+
+
 def _template(ship, primary, secondary, widgets):
     info = {
-        "id": f"{ship.lower()}-cockpit", "version": 1, "name": f"{ship} // Cabina",
+        "id": f"{ship.lower().replace(' ', '')}-cockpit", "version": 1, "name": f"{ship} // Cabina",
         "controlsScreen": primary[1],
         "description": f"Puente y Sistemas: seis instrumentos de solo lectura. {primary[1]} y {secondary[1]}: "
                        "listas y registros manuales. No activa la telemetría ni crea perfiles DECK.",
@@ -127,4 +151,5 @@ FLEET = [
     _template("Prospector", ("mining", "Minería"), ("refinery", "Refinería"), _prospector),
     _template("Polaris", ("command", "Mando"), ("hangar", "Hangar"), _polaris),
     _template("Corsair", ("exploration", "Exploración"), ("surface", "Superficie"), _corsair),
+    _template("Hull C", ("cargo", "Carga"), ("route", "Ruta"), _hull_c),
 ]

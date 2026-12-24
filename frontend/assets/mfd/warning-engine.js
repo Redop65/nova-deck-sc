@@ -10,6 +10,7 @@ const priority = {
   vulture: ["hull", "hydrogen", "quantum", "power"],
   prospector: ["power", "cooling", "hydrogen", "quantum"],
   corsair: ["quantum", "hydrogen", "hull", "shields"],
+  hullc: ["quantum", "power", "hull", "shields"],
 };
 export const priorities = ["auto", ...Object.keys(priority)];
 export const defaults = Object.fromEntries(Object.entries(thresholds).map(([key, [, limit]]) => [key, limit]));
