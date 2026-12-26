@@ -2,7 +2,7 @@
 
 Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desde un celular o tablet. Diseño independiente sin logotipos ni imágenes del juego. El lector opcional usa esquemas del SDK con su licencia incluida.
 
-## Descargar NOVA DECK 2 para Windows
+## Descargar NOVA DECK 3 para Windows
 
 En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-3.0.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
@@ -14,6 +14,8 @@ En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga 
 
 ### Menú de inicio
 
+El instalador ofrece abrir **start.bat** al finalizar. Los accesos principales de Inicio y escritorio abren el mismo menú. En MFD selecciona una cabina y su pantalla Puente para ver los instrumentos 3D sin cambiar tus diseños.
+
 | Opción | Uso |
 |---|---|
 | 1 · NORMAL | Control del PC con los perfiles instalados, sin telemetría. No pide clave. |
@@ -21,6 +23,8 @@ En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga 
 | 3 · DEMO | Cabinas con datos simulados y perfiles temporales. Abre MFD → Default. Puerto 18766. |
 | 4 · TEST | Prueba los controles sin enviar acciones y sin telemetría. |
 | 5 · Actualizaciones | Comprueba GitHub sin iniciar el servidor. Si no instalas nada, vuelve al menú. |
+| 6 · DEMO Quantum | Prueba el puente 3D con un salto simulado, perfiles temporales y salidas bloqueadas. |
+| 7 · UEX | Habilita consultas externas de mercado y catálogo para esta sesión. Después elige NORMAL o LIVE. |
 | 0 · Salir | Cierra sin iniciar un servidor. |
 
 **NORMAL y LIVE permiten acciones reales** desde los dispositivos de la red. El lector no envía órdenes al juego, ni activa botones, macros o AFK al recibir datos. Se respeta el TEST MODE guardado en cada navegador. AFK empieza apagado en cada arranque y no se reanuda al cambiar de modo. No uses automatización para evitar la desconexión por inactividad ni macros prohibidas en el juego.

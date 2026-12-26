@@ -55,4 +55,7 @@ Name: "{userprograms}\NOVA DECK SC\NOVA - Probar cabina"; Filename: "{app}\proba
 Name: "{userprograms}\NOVA DECK SC\NOVA - Buscar actualizaciones"; Filename: "{app}\actualizar-nova.bat"; WorkingDir: "{app}"
 Name: "{userprograms}\NOVA DECK SC\NOVA - Sin conexion a GitHub"; Filename: "{app}\start.bat"; Parameters: "--offline --browser"; WorkingDir: "{app}"
 Name: "{userdesktop}\NOVA DECK SC"; Filename: "{app}\start.bat"; Parameters: "--browser"; WorkingDir: "{app}"; Tasks: desktopicon; Comment: "Menu NORMAL, LIVE, DEMO, TEST y actualizaciones"
+
+[Run]
+Filename: "{app}\start.bat"; Parameters: "--browser"; WorkingDir: "{app}"; Description: "Abrir NOVA DECK SC - Holographic Bridge"; Flags: postinstall nowait skipifsilent shellexec
 #endif

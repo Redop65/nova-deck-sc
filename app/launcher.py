@@ -2,7 +2,7 @@
 from app import updates
 from app.version import APP_VERSION
 
-MODES = {"0": 0, "1": 11, "2": 12, "3": 13, "4": 14}
+MODES = {"0": 0, "1": 11, "2": 12, "3": 13, "4": 14, "6": 16, "7": 17}
 
 
 def menu():
@@ -16,6 +16,8 @@ def menu():
   [4] TEST     Probar el panel sin enviar acciones
 
   [5] Buscar actualizaciones en GitHub
+  [6] DEMO Quantum  Puente 3D con salto simulado
+  [7] Activar UEX para esta sesión y volver al menú (NORMAL o LIVE)
   [0] Salir
   ---------------------------------------------------------
   NORMAL y LIVE permiten teclado y OBS. Solo red privada.
@@ -29,7 +31,7 @@ def menu():
                 if updates.run_check():
                     return 0
             else:
-                print("Elige un número del 0 al 5.")
+                print("Elige un número del 0 al 7.")
         except (EOFError, KeyboardInterrupt):
             return 0
 

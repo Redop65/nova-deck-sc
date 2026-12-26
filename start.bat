@@ -14,6 +14,7 @@ set "TEST_ARG="
 set "MODE_LABEL=MODO NORMAL"
 set "CHECK_ONLY=NO"
 set "MODE=MENU"
+set "DEMO_SOURCE=--telemetry-demo"
 
 :parse_args
 if "%~1"=="" goto :args_done
@@ -51,6 +52,8 @@ if not exist "%VENV_PY%" (
 
 if not "%MODE%"=="MENU" goto :selected
 if "%CHECK_ONLY%"=="YES" goto :selected
+:menu
+if "%NOVA_UEX%"=="1" echo [UEX] Habilitado para NORMAL o LIVE en esta sesion.
 "%VENV_PY%" -B -X utf8 -m app.launcher
 set "SELECTION=%errorlevel%"
 if "%SELECTION%"=="0" exit /b 0
@@ -58,6 +61,18 @@ if "%SELECTION%"=="11" set "MODE=NORMAL"
 if "%SELECTION%"=="12" set "MODE=LIVE"
 if "%SELECTION%"=="13" set "MODE=DEMO"
 if "%SELECTION%"=="14" set "MODE=TEST"
+if "%SELECTION%"=="16" (
+  set "MODE=DEMO"
+  set "DEMO_SOURCE=--demo-quantum"
+)
+if "%SELECTION%"=="17" (
+  if "%OFFLINE%"=="YES" (
+    echo [UEX] No disponible en modo sin conexion.
+  ) else (
+    set "NOVA_UEX=1"
+  )
+  goto :menu
+)
 if "%MODE%"=="MENU" goto :fail
 
 :selected
@@ -182,7 +197,7 @@ set "SERVER_EXIT=%errorlevel%"
 goto :finished
 :demo
 if "%OPEN_BROWSER%"=="YES" start "" powershell.exe -NoProfile -WindowStyle Hidden -Command "for($i=0;$i -lt 30;$i++){try{$r=Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:%PORT%/api/status' -TimeoutSec 1; if(($r.Content | ConvertFrom-Json).force_test_mode){Start-Process 'http://127.0.0.1:%PORT%/';break}}catch{}; Start-Sleep -Milliseconds 500}"
-"%VENV_PY%" -B -X utf8 -m tools.preview --host 0.0.0.0 --port %PORT% --cockpit all --telemetry-demo
+"%VENV_PY%" -B -X utf8 -m tools.preview --host 0.0.0.0 --port %PORT% --cockpit all %DEMO_SOURCE%
 set "SERVER_EXIT=%errorlevel%"
 :finished
 echo.

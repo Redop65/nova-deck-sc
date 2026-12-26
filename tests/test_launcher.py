@@ -24,11 +24,15 @@ def test_windows_live_and_locked_entrypoints():
     installer = (root / "windows/nova.iss").read_text(encoding="utf-8")
     shortcut = next(line for line in installer.splitlines() if "LIVE solo lectura" in line)
     assert 'Parameters: "--live --test-mode"' in shortcut
+    assert 'set "DEMO_SOURCE=--demo-quantum"' in startup
+    assert '--cockpit all %DEMO_SOURCE%' in startup
+    for marker in ("{userdesktop}", "[Run]"):
+        assert 'Filename: "{app}\\start.bat"; Parameters: "--browser"' in installer.split(marker)[1].splitlines()[int(marker=="[Run]")]
 
 
-@pytest.mark.parametrize("choice,code", [("1", 11), ("2", 12), ("3", 13), ("4", 14), ("0", 0)])
+@pytest.mark.parametrize("choice,code", [("1", 11), ("2", 12), ("3", 13), ("4", 14), ("6", 16), ("7", 17), ("0", 0)])
 def test_menu_only_returns_fixed_codes(monkeypatch, capsys, choice, code):
-    choices = iter(["", "xyz", "6", choice])
+    choices = iter(["", "xyz", "8", choice])
     monkeypatch.setattr("builtins.input", lambda _: next(choices))
     assert launcher.menu() == code
     output = capsys.readouterr().out
