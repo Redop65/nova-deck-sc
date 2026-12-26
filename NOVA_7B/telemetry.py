@@ -82,6 +82,7 @@ class Instruments(Link):
 
     def process(self, frame):
         n=self.total
+        previous_distance=self.data.get('distance')
         super().process(frame)
         if n==self.total:
             return
@@ -92,8 +93,13 @@ class Instruments(Link):
         if d.get('drive')!='TRAVELING' or r is None or r<0:
             self._leg=None
         else:
-            name=d.get('destination')
-            if self._leg is None or self._leg[0]!=name or r>self._leg[1]:
-                self._leg=(name,r)
+            # A localized label need not be unique. Keep the SDK identity in
+            # the reader only, never in the projected data or the browser.
+            state=frame.vehicle.state
+            target=state.quantum_travel.destination
+            leg=(state.class_name, state.name, target.id or target.display_name)
+            if self._leg is None or self._leg[0]!=leg or r>self._leg[1] or (previous_distance==0 and r>0):
+                self._leg=(leg,r)
             if self._leg[1]>0:
-                d['progress']=round((1-r/self._leg[1])*100,1)
+                # A long journey can round to 100% while kilometres remain.
+                d['progress']=min(99.9,round((1-r/self._leg[1])*100,1)) if r else 100

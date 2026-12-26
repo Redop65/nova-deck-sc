@@ -50,6 +50,8 @@ def _make_reader(demo: bool):
     # Give the original package an empty root, never the user's directory.
     from NOVA_7B.telemetry import Instruments
     from app.mfd.cockpits import ship_id
+    from app.services.flight_computer import FlightComputer
+    from app.services.flight_reader import read_flight
 
     class Reader(Instruments):
         waiting = False
@@ -59,13 +61,27 @@ def _make_reader(demo: bool):
                 LOGGER.warning("Sin lecturas de telemetría (%s). Se reintentará automáticamente.", status)
                 self.waiting = True
             super().reset(status)
+            self.flight = FlightComputer()
             self.received_at = None
 
         def process(self, frame):
             previous = self.total
             super().process(frame)
             if previous != self.total:
+                try:
+                    read_flight(self.flight, frame, self.data, self.samples[-1])
+                except Exception:
+                    # A schema or calculation error must not disrupt existing instruments.
+                    self.flight.reset()
+                    if not getattr(self, "flight_error", False):
+                        LOGGER.warning("Cálculos de vuelo no disponibles. El lector continúa.")
+                    self.flight_error = True
+                else:
+                    self.flight_error = False
+                self.identity = None
                 if frame.vehicle.HasField("state"):
+                    state = frame.vehicle.state
+                    self.identity = (state.class_name, state.type)
                     # A custom display name can mask a supported vehicle class in 7A.
                     model = ship_id(frame.vehicle.state.class_name)
                     if model:
@@ -79,19 +95,24 @@ def _make_reader(demo: bool):
         return Reader(Path(empty), demo=demo)
 
 
-async def _start_simulator(key: str):
+async def _start_simulator(key: str, scene: str):
     from NOVA_7A.nova7a.demo import start
     from NOVA_7B.sim import Simulation
 
-    return await start(key, Simulation().stream)
+    simulation = Simulation()
+    simulation.select(scene)
+    return await start(key, simulation.stream)
 
 
 class TelemetryService:
     """One optional stream per application, independent of profiles and actions."""
 
-    def __init__(self, mode: str = "off", *, passphrase: str | None = None):
+    def __init__(self, mode: str = "off", *, passphrase: str | None = None, demo_scene: str = "vuelo"):
         if mode not in MODES:
             raise ValueError("Modo de telemetría desconocido.")
+        if demo_scene != "vuelo" and (mode != "demo" or demo_scene != "quantum"):
+            raise ValueError("La escena Quantum requiere telemetría DEMO.")
+        self._demo_scene = demo_scene
         self._mode = mode
         self._passphrase = passphrase if mode == "live" else None
         self._reader = None
@@ -103,12 +124,16 @@ class TelemetryService:
         """Session capability, independent of the current connection status."""
         return self._mode != "off"
 
-    def snapshot(self) -> dict:
+    @property
+    def vehicle_identity(self):
+        return getattr(self._reader, "identity", None)
+
+    def snapshot(self, *, flight=False) -> dict:
         """Return a detached, filtered view. Call from the owning event loop."""
         view = self._reader.snapshot() if self._reader is not None else {}
         status = view.get("status", self._status)
         live = status == "LIVE"
-        return {
+        result = {
             "source": {"off": "NONE", "demo": "DEMO", "live": "SC"}[self._mode],
             "status": status,
             "receivedAt": self._reader.received_at if live else None,
@@ -119,6 +144,12 @@ class TelemetryService:
             "hz": view.get("hz") if live else None,
             "count": view.get("count") if live else None,
         }
+        if flight and live:
+            computer = getattr(self._reader, "flight", None)
+            if (computer and computer.report and view.get("age") is not None
+                    and 0 <= view["age"] < computer.MAX_GAP_MS):
+                result["flight"] = deepcopy(computer.report)
+        return result
 
     def start(self) -> None:
         if self._mode == "off" or self._task is not None:
@@ -144,7 +175,7 @@ class TelemetryService:
             if demo:
                 # If shutdown races server.start(), acquire the server handle
                 # before leaving so finally can also close its loopback port.
-                starting = asyncio.create_task(_start_simulator(key))
+                starting = asyncio.create_task(_start_simulator(key, self._demo_scene))
                 try:
                     simulator, port = await asyncio.shield(starting)
                 except asyncio.CancelledError:

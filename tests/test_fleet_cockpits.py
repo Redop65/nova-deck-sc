@@ -43,7 +43,10 @@ def test_ship_install_matches_preview_and_validates_in_designer(app_factory, shi
         screens = preview["preview"]["profile"]["screens"]
         assert screens[2]["name"].endswith("// " + info["controlsScreen"])
         assert sorted(w["kind"] for s in screens[:2] for w in s["widgets"]) == sorted(INSTRUMENTS)
-        assert all(w["kind"] in {"operations-checklist", "manual-data-display", "action-group"}
+        mining = [w for w in screens[2]["widgets"] if w["kind"] == "mining-computer"]
+        assert len(mining) == int(ship == "prospector")
+        assert all(w["kind"] in {"operations-checklist", "manual-data-display", "action-group", "mining-computer",
+                                 "salvage-computer", "cargo-computer", "route-planner"}
                    for s in screens[2:] for w in s["widgets"])
         groups = [w for s in screens for w in s["widgets"] if w["kind"] == "action-group"]
         assert len(groups) == int(bool(actions))
@@ -98,6 +101,8 @@ def test_temporary_cockpit_opens_at_bridge_without_controls(tmp_path, ship):
     ["--telemetry-demo", "--telemetry-live"], ["--telemetry-live", "--telemetry-lan"],
     ["--telemetry-lan", "--host", "0.0.0.0"], ["--cockpit", "../polaris"],
     ["--choose-cockpit", "--telemetry-demo"],
+    ["--demo-quantum", "--telemetry-live"], ["--demo-quantum", "--telemetry-demo"],
+    ["--choose-cockpit", "--demo-quantum"], ["--demo-quantum", "--telemetry-lan"],
 ])
 def test_preview_rejects_ambiguous_options(args):
     with pytest.raises(SystemExit):
@@ -110,6 +115,20 @@ def test_preview_cannot_silently_fall_back_to_demo(monkeypatch):
         preview_reader(preview_options(["--telemetry-live"]))
     assert preview_reader(preview_options([])).snapshot()["source"] == "NONE"
     assert preview_reader(preview_options(["--telemetry-demo"])).snapshot()["source"] == "DEMO"
+
+
+def test_quantum_demo_is_explicit_and_never_prompts_for_a_key(monkeypatch):
+    answers = iter(["4", "3", "1"])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    monkeypatch.setattr(telemetry, "live_passphrase", lambda: pytest.fail("LIVE prompt"))
+    menu = preview_options(["--choose-cockpit"])
+    assert menu.cockpit == "polaris"
+    for args in (menu, preview_options(["--demo-quantum"])):
+        assert args.telemetry_demo and not args.telemetry_live and not args.telemetry_lan
+        service = preview_reader(args)
+        assert service.snapshot()["source"] == "DEMO" and service._demo_scene == "quantum"
+    with pytest.raises(ValueError):
+        telemetry.TelemetryService("live", demo_scene="quantum")
 
 
 def test_polaris_live_menu_uses_only_local_reader_and_temporary_data(tmp_path, monkeypatch):

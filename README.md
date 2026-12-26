@@ -59,9 +59,118 @@ Se consulta únicamente la API pública de GitHub y, al aceptar, la descarga del
 - Mensajes visibles de éxito y error.
 - Integración opcional con OBS Studio mediante OBS WebSocket 5.
 
+## Computadora de minería (Fase 8A)
+
+Para probarla, abre **start.bat → NORMAL o LIVE → MFD → CABINA → Prospector** y elige **SCREEN → Prospector // Minería**. En la cabina de fábrica, **GUARDAR TEMPORAL** conserva el lote solo en esa pestaña. No se transfiere a tu perfil.
+
+Para conservar un lote, entra antes de ingresar datos en **MIS PANTALLAS → DESIGN MFD → WIDGET LIBRARY → MINERÍA → Mining Computer**. Agrega el widget a una pantalla editable y pulsa **GUARDAR DISEÑO**. Los diseños existentes no se actualizan automáticamente.
+
+1. Indica la zona, la masa escaneada, la capacidad de bodega, los inertes y los costes del lote. Deja en blanco lo desconocido; escribe **0** si sabes que no hay inertes o costes.
+2. Pulsa **+ MINERAL** por cada material (hasta 12 nombres distintos). El porcentaje de roca calcula la parte de la masa escaneada, **no los SCU extraídos**. La suma de porcentajes no puede superar el 100 %.
+3. Ingresa los SCU a bordo por mineral, el rendimiento previsto de refinería y el precio por SCU refinado. NOVA suma la carga y los inertes, avisa si superas la capacidad y estima la venta y el neto. Por ejemplo, 10,5 SCU al 90 % dan 9,45 SCU refinados; a 1.000 aUEC por SCU y con 100 aUEC de costes quedan 9.350 aUEC.
+4. Pulsa **GUARDAR** antes de cambiar de pantalla. **RECARGAR** recupera el último registro guardado. Cada widget conserva un lote independiente; agrega otro si quieres comparar lotes. Los registros anteriores de Minería y Refinería siguen separados.
+
+**Fuente de datos:** en LIVE, el indicador de operador puede mostrar el modo del juego (por ejemplo, Minería o Escaneo) en solo lectura. La composición, la carga, el rendimiento y los precios son manuales. Los resultados son estimaciones, no cotizaciones en vivo. Un guion indica que faltan datos.
+
+### Mining Assistant · Evaluar roca (Fase 8B)
+
+En **Mining Computer**, completa la capacidad, los inertes y los SCU a bordo por mineral (0 si no llevas nada). Indica el rendimiento y el precio por SCU refinado. Despliega **MINING ASSISTANT // Evaluar roca** debajo de **+ MINERAL**.
+
+- Escribe los **SCU extraíbles** que estimas para cada mineral de la roca. Deja en blanco los que quieras excluir. No se convierten automáticamente los porcentajes de masa a volumen.
+- Indica solo el **coste adicional** de extraer y procesar esta roca, sin repetir costes anteriores. Si lo dejas vacío verás la venta, pero no el beneficio.
+- El plan ordena por valor de cada SCU bruto (precio × rendimiento), limita la sugerencia al espacio libre y calcula el neto adicional. Con 6 SCU libres, 4,5 SCU a 90 aUEC brutos por SCU y 1,5 a 40 generan 465 aUEC; con 65 de costes quedan 400 aUEC.
+
+Es una simulación temporal que supone extracción selectiva, cantidades divisibles y sin nuevos inertes. No controla la nave, no reemplaza carga ni modifica el lote guardado. **RECARGAR** o salir de la pantalla descarta la simulación.
+
+### Mining Operations & Refinery Manager (Fase 8C)
+
+En **Mining Computer**, abre **MINING OPS // Expediciones y refinería**, debajo de Mining Assistant. Para conservar el historial entre sesiones usa un widget en **MIS PANTALLAS**. La cabina de fábrica es temporal. Cada widget tiene su propio historial.
+
+1. Completa la zona y los costes del lote **sin las tarifas de refinería**. Indica los minutos de trabajo activo, sin la espera de procesamiento. **REGISTRAR EXPEDICIÓN** captura una copia del lote actual y la fecha. El formulario superior no se vacía; actualízalo antes de registrar otra salida.
+2. Abre la expedición. Indica la refinería o el proceso, los minutos restantes y la tarifa (0 si es gratis). Pulsa **AÑADIR ORDEN** por cada trabajo. Admite hasta 12 órdenes por expedición y 100 expediciones por widget.
+3. Pulsa **GUARDAR** después de confirmar las operaciones. Solo se guardan registros confirmados, no campos a medio completar. **RECARGAR** recupera la última versión guardada. El historial se incluye en los respaldos MFD.
+4. Al vencer el plazo aparece un aviso visual en el widget. La hora depende del reloj del dispositivo; no hay notificaciones en segundo plano. Al volver al panel se calcula el tiempo restante. Verifica la entrega en el juego antes de pulsar **MARCAR RECOGIDA**.
+5. Tras recoger todas las órdenes (o directamente si no hay órdenes), introduce la venta bruta total, pulsa **REGISTRAR VENTA** y guarda. **REABRIR** retira esa venta de los totales para corregirla.
+
+Los registros son manuales. Antes de vender, se utiliza la estimación del lote si está disponible. El neto descuenta costes y tarifas una sola vez. El acumulado solo incluye ventas registradas: **aUEC/h = suma de netos × 60 / suma de minutos activos**. Una venta de 500 con 100 de costes y 50 de refinería, en 30 minutos activos, aporta 350 aUEC netos y equivale a 700 aUEC/h.
+
+### Mining Intelligence (Fase 8D)
+
+En **Mining Computer** despliega **MINING INTELLIGENCE // Catálogo y análisis**. No necesitas cambiar el diseño. El catálogo y los métodos pertenecen a ese widget. Pulsa **GUARDAR** en una pantalla propia para conservarlos e incluirlos en los respaldos. En la cabina de fábrica son temporales.
+
+1. **Catálogo:** pulsa **+ PRECIO** e indica mineral y aUEC por SCU refinado. Admite hasta 100 nombres distintos. **USAR** añade una fila al lote o copia el nuevo precio al mineral del mismo nombre, previa confirmación si ya tenía precio. Cambiar o borrar una cotización no modifica el lote ni las expediciones anteriores. Los precios son manuales, no consultas al mercado.
+2. **Comparar refinado:** completa en el lote los SCU a bordo por mineral, los precios y los costes sin refinería (0 si no los hay). Con **+ MÉTODO** crea hasta 12 alternativas con nombre, recuperación, tarifa total por lote y duración en minutos. El porcentaje de cada alternativa se aplica por igual a todos los minerales en lugar del rendimiento individual. La comparación no modifica el lote ni crea órdenes.
+3. **Resultados:** se ordenan por neto estimado, con el método más corto primero en caso de empate. Ejemplo: 10 SCU a 100 aUEC, costes 50 y tarifa 30, al 90 % darían 9 SCU y 820 aUEC netos. Las tarifas y duraciones son las introducidas: revísalas cuando cambie el lote.
+4. **Zonas:** se agrupan las ventas de **MINING OPS** por zona, sin distinguir mayúsculas. Se muestran ventas, minutos activos, neto y aUEC/h, de mayor a menor rentabilidad. Las barras comparan magnitudes; las pérdidas llevan signo negativo y barra roja. Las expediciones sin venta no cuentan; las ventas de 0 sí. La clasificación refleja solo tu historial registrado.
+
+### Mercado UEX opcional (Fases 8E.1 y 8E.2)
+
+1. Cierra la instancia anterior y abre **start-uex.bat** con doble clic (equivale a `start.bat --uex`). Elige **NORMAL** o **LIVE**. El inicio habitual con **start.bat** mantiene UEX desactivado, al igual que DEMO y TEST LOCK.
+2. Abre **MFD → Prospector → Minería → Mining Computer → MINING INTELLIGENCE → CONSULTAR UEX**. El servidor del PC obtiene el [catálogo público de UEX](https://uexcorp.space/api/documentation/id/get_commodities/) por HTTPS, sin clave. UEX recibe la conexión de red, no datos de la partida, perfiles, inventario ni credenciales. No se abren puertos adicionales.
+3. Selecciona un mineral refinado y pulsa **IMPORTAR PRECIO**. Revisa la confirmación: si ya existe ese nombre, se sustituye su precio y se vincula a UEX. **USAR** copia el precio al lote actual. **GUARDAR** conserva el catálogo en un widget propio; la cabina de fábrica sigue siendo temporal.
+4. Para renovar precios, pulsa **CONSULTAR UEX** y después **ACTUALIZAR VINCULADOS**. Solo cambia las referencias UEX del catálogo que tengan precio disponible. Editar un nombre o precio a mano desvincula esa entrada. No se recalculan expediciones ni se modifican automáticamente lotes.
+
+Son promedios comunitarios de venta por SCU refinado, no precios en vivo ni de una terminal concreta. La fecha indica la descarga, no cuándo se reportó una venta. Se excluyen los materiales en bruto y no se importan cotizaciones nulas o en cero.
+
+La caché local en `config/market-cache/` se comparte entre dispositivos. La primera consulta tras una hora intenta renovarla. Si UEX falla, se marca la copia antigua y se espera cinco minutos antes de volver a intentar una descarga. Sin caché puedes seguir trabajando manualmente. Para usar solo la caché ejecuta `start.bat --uex --offline`; también se respeta `config/.offline`. La caché se mantiene separada de los respaldos; los precios importados y guardados en pantallas propias sí forman parte de los datos MFD.
+
+### Market Destination Advisor (Fases 8E.3 y 8E.4)
+
+1. Inicia **start-uex.bat** en NORMAL o LIVE. En **MFD → Prospector → Minería → Mining Computer** introduce los SCU en bruto a bordo por mineral y los costes del lote, sin transporte ni refinería. Usa los nombres de minerales refinados del catálogo UEX. Escribe 0 si no hay coste.
+2. Para simular refinado, agrega uno o varios métodos en **Mining Intelligence → + MÉTODO**. Define recuperación, tarifa total y minutos. El asesor usa precios por terminal, no necesita precios manuales por mineral.
+3. Abre **MARKET DESTINATION ADVISOR // UEX** debajo de Mining Intelligence. Indica el coste de transporte de cada alternativa (por defecto 0, temporal y común a sus destinos) y pulsa **COMPARAR DESTINOS**. Despliega las terminales para ver fechas, precios y demanda por mineral. La carga se calcula en el navegador y no se envía a UEX.
+
+**Venta en una sola parada.** Se priorizan terminales que cotizan todo el lote, primero con demanda suficiente, después desconocida y por último insuficiente. Dentro de cada grupo se compara la venta según demanda cuando existe y, si no, el total teórico. Las cotizaciones parciales no se usan para calcular la diferencia. La demanda prevista no garantiza la venta: 0 no equivale a dato desconocido (—).
+
+**Neto teórico** = venta completa menos costes del lote, transporte y, si corresponde, tarifa del método. El **neto según demanda** limita cada cantidad a los SCU previstos y descuenta todos los costes sin valorar la carga sobrante. La diferencia entre refinar y vender en bruto es teórica; no descuenta tiempo de espera. Si falta el precio completo de una alternativa no se calcula ventaja.
+
+**Refinerías.** El promedio pondera las bonificaciones por los SCU en bruto de cada mineral. Si faltan datos se indica cobertura parcial. Es una referencia separada, no un incremento automático de tu recuperación ni una tarifa confirmada. Los cambios de transporte y los resultados no se guardan ni crean órdenes.
+
+Fuentes comunitarias: [comercio](https://uexcorp.space/api/documentation/id/get_commodities_prices_all/), [venta en bruto](https://uexcorp.space/api/documentation/id/get_commodities_raw_prices_all/) y [bonificaciones](https://uexcorp.space/api/documentation/id/get_refineries_yields/). Las cachés son independientes: una hora para precios y catálogo, 24 horas para bonificaciones. Consulta de nuevo para renovarlas; la fecha de descarga no sustituye a la de modificación del reporte.
+
+## Salvage, carga y rutas comerciales (fases 9–11)
+
+Prueba las cabinas de fábrica **Reclaimer / Vulture → Salvage y Bodega** o **Hull C → Carga y Ruta**. Sus formularios son temporales. Para conservar datos, entra en **MFD → MIS PANTALLAS → DESIGN MFD → WIDGET LIBRARY → SALVAGE Y LOGÍSTICA**, añade el instrumento y guarda el diseño. Pulsa **GUARDAR** en cada formulario antes de cambiar de pantalla. Cada widget tiene datos independientes; no importa ni reemplaza registros de Ship Operations.
+
+- **Salvage:** introduce RMC y Construction Materials ya estibados, precios por SCU, gastos, minutos y tripulación. El depósito pendiente queda fuera de la ocupación y del valor de venta. El reparto es equitativo.
+- **Carga:** añade hasta 24 mercancías con volumen, compra y venta por SCU. Indica los gastos totales y el capital para comprobar el margen y los fondos. Si algo no tuvo coste, escribe 0; un precio desconocido no equivale a cero.
+- **Rutas:** planifica hasta 24 tramos con una mercancía por tramo. Cada venta financia la compra siguiente. Marcar un tramo como completado no lo descuenta de la previsión. Revisa avisos de capacidad, fondos y continuidad.
+
+Con **start.bat** puedes trabajar manualmente. Para **CONSULTAR UEX**, usa **start-uex.bat** en NORMAL o LIVE. En carga usa el nombre de producto del catálogo. Salvage y carga comparan terminales que cotizan todo el manifiesto. En rutas indica capacidad, capital, mercancía, gastos y minutos; elige una propuesta para añadirla al plan. Las sugerencias utilizan stock y demanda cuando se conocen. Verifica precios, disponibilidad, atraque y trayecto en el juego: no se calculan distancias ni se ejecutan operaciones. La carga es manual, no telemetría.
+
+## Landing Assist (Fase 7C.8C)
+
+En **MFD → MIS PANTALLAS → DESIGN MFD → WIDGET LIBRARY → INSTRUMENTOS DE VUELO**, agrega **Landing Assist**. Las pantallas existentes no se modifican automáticamente. La vista previa del diseñador muestra un ejemplo simulado de descenso a 6 m/s con 42 m de altura radar. En la [demo temporal](#pfd-y-flight-systems-fase-7c8b) elige **SCREEN → Landing Assist // MASTER WARNING** para ver ambos paneles con la simulación de vuelo normal, que no necesariamente dispara avisos.
+
+- **Altura radar** mide el terreno bajo la nave. La barra indica descenso a la izquierda y ascenso a la derecha; su escala se limita a ±10 m/s, pero la cifra muestra el valor completo.
+- **Al terreno · est.** proyecta el descenso actual, no detecta obstáculos ni garantiza una zona de aterrizaje. **Frenado total · est.** estima el recorrido si continúa la desaceleración de la nave, no la altura necesaria para frenar. Si falta una estimación fiable se muestra **—**.
+- **Descenso rápido**: con descenso de al menos 3 m/s y una estimación válida, NOVA avisa en ámbar a 10 s o menos y en rojo a 5 s o menos. Son referencias de NOVA, no límites oficiales por nave. Sin estimación, en tierra o durante el tránsito Quantum no se genera este aviso. No se envían controles al juego.
+- **MASTER WARNING** evalúa esta señal aunque no agregues Landing Assist. ACK reconoce el aviso; al pasar a crítico vuelve a requerir reconocimiento. Las lecturas de vuelo caducan al segundo: perder la señal no equivale a resolver el incidente. El resto de alertas conserva su vigencia habitual.
+
+## PFD y Flight Systems (Fase 7C.8B)
+
+En **MFD → MIS PANTALLAS → DESIGN MFD → WIDGET LIBRARY → INSTRUMENTOS DE VUELO**, elige una pantalla editable o crea una nueva. Agrega los instrumentos que quieras, ajusta la posición y el tamaño en cada dispositivo y guarda el diseño. No se insertan automáticamente en las cabinas de fábrica ni sustituyen a **Vuelo**.
+
+- **PFD**: brújula, velocidad, altitud sobre el nivel del mar, altura radar sobre el terreno, velocidad vertical, G y pico G. **Aceleración** (variación de rapidez) y **Giro** son cálculos de NOVA sobre el último segundo, no lecturas directas.
+- **Flight Systems**: Coupled/Decoupled, Cruise, limitador, G-Safe, ESP, compensación de gravedad, estabilidad, asistencias de proximidad y aterrizaje, boost, tren y VTOL. ON/OFF indica si la asistencia está activa, no si el piloto puede cambiarla. Los indicadores no ejecutan comandos.
+
+En **LIVE**, entra en el asiento de la nave y cierra los menús del juego. **—** significa que la lectura no está disponible. Ambos instrumentos comparten la misma consulta. Si la muestra tiene un segundo o más de antigüedad se descarta. La vista previa del diseñador usa ejemplos fijos, no datos del juego.
+
+Para probar ambos con datos simulados en movimiento sin editar perfiles, ejecuta en la raíz del proyecto:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m tools.preview --telemetry-demo --port 18784
+```
+
+Abre [la demo temporal](http://127.0.0.1:18784/) y elige **MFD → Default → MIS PANTALLAS → SCREEN → PFD // Flight Systems**. Usa Ctrl+C para cerrar la demo. Los cambios en esta instancia temporal se descartan.
+
+## Cálculos de vuelo (Fase 7C.8A)
+
+En DEMO o LIVE, el lector utiliza hasta 30 segundos de muestras en memoria para calcular tendencias de vuelo, frenado, aproximación al terreno y consumo de hidrógeno. Las estimaciones son condicionales y se separan de los datos del SDK. Esta fase no agrega pantallas ni modifica las alertas. Consulta la [guía del motor de vuelo y sus pruebas](docs/phase-7c8a.md).
+
 ## MASTER WARNING (Fase 7C.7)
 
-En **MFD → DESIGN MFD → WIDGET LIBRARY → ALERTAS** agrega **MASTER WARNING** a la pantalla que elijas. No se añade automáticamente a las cabinas existentes. Reúne ocho señales de solo lectura, con umbrales ajustables, prioridad por nave, reconocimiento local (ACK), sonido opcional y silencio de dos minutos.
+En **MFD → DESIGN MFD → WIDGET LIBRARY → ALERTAS** agrega **MASTER WARNING** a la pantalla que elijas. No se añade automáticamente a las cabinas existentes. Reúne nueve señales de solo lectura desde 7C.8C, con umbrales porcentuales ajustables, prioridad por nave, reconocimiento local (ACK), sonido opcional y silencio de dos minutos.
 
 Solo evalúa lecturas mientras la pantalla del widget está abierta. Si faltan datos, muestra cuántas señales están disponibles; no supone que la nave esté bien. Consulta la [guía para probarlo en DEMO sin editar tus perfiles](docs/phase-7c7.md).
 
@@ -69,11 +178,51 @@ Solo evalúa lecturas mientras la pantalla del widget está abierta. Si faltan d
 
 **—** significa que el dato falta o está fuera del rango aceptado. No equivale a cero ni implica una desconexión. Cada lectura se recupera con la siguiente muestra válida. En **Vuelo**, RADAR indica altura sobre el terreno, no distancia al destino Quantum. NOVA acepta de 0 a 10.000.000 m como límite defensivo de visualización, no como especificación de la nave. A partir de 10.000 m se muestran km. El salto Quantum por sí solo no oculta el radar.
 
+## Quantum Navigation 3D (Fase 12C)
+
+En **MFD → CABINA → Polaris → Puente → Navegación Quantum** encontrarás el nuevo esquema. Funciona también en los widgets Quantum de otras cabinas y diseños ya guardados, sin migrar el perfil.
+
+- **Probar sin juego:** abre **[probar-cabina.bat](probar-cabina.bat) → Polaris → 3 · DEMO Quantum → Solo este PC**. En [el panel temporal](http://127.0.0.1:18766/) entra en **MFD → Default → Polaris // Puente**. El salto de tres minutos se repite con datos simulados. Esta opción pertenece al menú de cabinas, no al de start.bat. La opción 1 conserva la demo de vuelo. Cierra con Ctrl+C antes de cambiar de fuente.
+- **Probar con el juego:** en ese mismo menú elige **2 · LIVE**, o usa **start.bat → LIVE** para tus cabinas habituales. El instrumento solo lee datos. La cabina temporal bloquea además las salidas de teclado y OBS. El destino y la ubicación solo se envían al navegador local del PC (localhost o 127.0.0.1), si el SDK los facilita; en la red privada siguen disponibles las lecturas numéricas.
+- **Alineación:** el anillo exterior cian representa carga y el interior ámbar, calibración. El estado del motor, combustible Quantum y avisos QDRV proceden del juego. No se deduce que el salto esté autorizado aunque ambos anillos lleguen al 100 %.
+- **En tránsito:** distancia restante y tiempo estimado provienen del SDK. NOVA calcula el avance como la reducción porcentual de distancia desde la primera lectura válida del tramo. Si conectas el lector en pleno salto, el 0 % corresponde a ese momento. La línea cian indica lo observado; la discontinua ámbar, lo restante. Los anillos son divisiones de la escala, no puntos de ruta. El esquema no muestra coordenadas, orientación real ni un mapa estelar.
+- **Sin datos:** un guion no significa cero. Sin distancia o referencia válida no se dibuja el corredor, aunque exista un tiempo estimado. El indicador se reinicia al cambiar de destino o nave identificable, perder la referencia o salir de tránsito. Las lecturas caducan a los tres segundos. El 100 % del tramo no confirma por sí solo una llegada.
+- **Vista:** alterna **Dorsal** y **Perspectiva**. La calidad (**3D · Balance**, **3D · Ultra**, **2D · Eco** o **Clásico**) se guarda por navegador, independientemente de Vuelo y Nave; las vistas previas del diseñador no cambian la preferencia. Si falta WebGL, se usa la proyección 2D.
+
+## Ship Holographic Display (Fase 12B)
+
+En **MFD → CABINA → Polaris → Puente → Nave** elige **Dorsal** o **Perspectiva**. El mismo instrumento aparece en cualquier cabina con el widget **Nave** ya instalado, sin reconstruirla ni guardar el perfil. El esquema de corbeta es orientativo: no representa la geometría real de la nave ni su actitud. **3D · Balance**, **3D · Ultra**, **2D · Eco** y **Clásico** se recuerdan en este navegador independientemente de Vuelo. Sin WebGL se usa la vista superior 2D. La vista previa del diseñador no guarda esta preferencia.
+
+- **Escudos:** el borde luminoso y las barras indican la carga disponible. Una burbuja, proa/popa o proa/popa/babor/estribor corresponden a las 1, 2 o 4 caras que comunica el juego. En dorsal la proa queda arriba y babor a la izquierda. Si solo llega el total, el esquema indica **GLOBAL** y no inventa sectores. El total procede del juego, no del promedio de las caras.
+- **Lectura de color:** cian desde 50 %, ámbar por debajo de 50 % y rojo por debajo de 25 % por escudo. Un borde rojo discontinuo indica 0 %; gris y **—** indican una cara sin lectura. Estos colores son referencias visuales de NOVA, independientes de los umbrales configurables de MASTER WARNING.
+- **Integridad:** es la salud global del vehículo que entrega el SDK, incluida la de sus componentes. El casco se tiñe de ámbar si baja del 100 % y de rojo por debajo del 50 %. **Baja de integridad** compara dos lecturas consecutivas compatibles. No indica qué pieza se dañó. **Impacto** solo aparece cuando el juego activa su aviso de proyectil; perder escudo en Quantum no basta. Hay un pulso breve si el dispositivo admite animación y no se ha pedido movimiento reducido.
+- **Datos:** LIVE utiliza el lector de solo lectura. No guarda historial ni envía acciones. Las lecturas caducan a los 3 segundos; al cambiar la fuente, el modelo detectado o la disposición de escudos se reinicia la comparación. Un aviso muy corto puede pasar entre dos lecturas. Para practicar sin conectar al juego usa **probar-cabina.bat → Polaris → DEMO** (simulación de vuelo).
+
+## Flight Display 3D (Fase 12A)
+
+En **MFD → CABINA → Polaris → Puente**, abre el instrumento **Vuelo**. También funciona en las demás cabinas y en los widgets Vuelo ya guardados, sin migraciones. No sustituye al PFD independiente. Para practicar sin el juego, abre **probar-cabina.bat → Polaris → DEMO** y entra en MFD. En LIVE las lecturas provienen del servicio de telemetría de solo lectura.
+
+- **3D · Balance** es la vista inicial. **3D · Ultra** permite más resolución en pantallas de alta densidad y mayor frecuencia durante el movimiento de cámara. Pulsa **Dorsal** o **Perspectiva** para cambiar el ángulo. El esquema de corbeta es una referencia gráfica común, no un modelo exacto de cada nave ni una medida de cabeceo o alabeo.
+- **2D · Eco** usa proyección superior sin WebGL. Si el navegador no admite WebGL o se pierde el contexto gráfico, el indicador cambia a **ESQUEMA 2D**. **Clásico** recupera la brújula original. La selección gráfica se recuerda en este navegador al volver a abrir Vuelo. Las pruebas en el diseñador no guardan esa preferencia.
+- **VEL** y **ALT** muestran velocidad y altitud. Las unidades cambian a km/s o km desde 10.000 m/s o m. **RADAR** es altura sobre el terreno y **V/S** es velocidad vertical. El arco representa la magnitud de la fuerza hasta 10 G; el número conserva el signo. **—** significa sin lectura válida.
+- La banda inferior comparte los criterios de **Landing Assist** e indica avisos de proximidad del juego. **Est.** es tiempo estimado hasta el terreno, no un dato medido. La ayuda caduca al segundo sin datos recientes; las lecturas básicas caducan a los tres segundos. No se envían órdenes a la nave.
+
 ## Cabinas integradas (2.1.0)
 
 En **start.bat → NORMAL o LIVE → MFD**, elige **CABINA** y después **SCREEN**. Reclaimer, Vulture, Prospector, Polaris, Corsair y Hull C están disponibles sin modificar tus perfiles. **MIS PANTALLAS** vuelve a los diseños del perfil. Hull C incluye Puente, Sistemas, Carga y Ruta. Los registros de carga y ruta son manuales, no inventario del juego.
 
 En una cabina de fábrica los registros son temporales de la pestaña. Para guardar de forma permanente, antes de introducir datos elige **PERSONALIZAR CABINA → PREVISUALIZAR PLANTILLA → INCORPORAR PLANTILLA**. Confirma el destino: se añade una copia editable con respaldo, sin reemplazar diseños. Los datos temporales no se transfieren. Las copias se guardan con los perfiles y se incluyen en los backups; las plantillas de fábrica provienen de la aplicación.
+
+## Catálogo automático y cabinas por función (Fase 13)
+
+1. Para obtener el catálogo completo, abre **start-uex.bat** y elige **NORMAL** para explorar o **LIVE** para detectar la nave. Entra en **MFD → CABINA**. Si la pestaña ya estaba abierta, usa **RELOAD MFD**. La primera consulta puede tardar unos segundos.
+2. En **MANUAL**, selecciona por fabricante y nombre. Por ejemplo, **MISC Hull B → SCREEN → Carga** incluye Cargo & Trading y el planificador de rutas. **Argo MOLE → Minería** abre Mining Computer. Las cabinas generadas tienen Puente, Sistemas y una tercera pantalla de operaciones. Las seis cabinas especiales conservan sus puestos originales.
+3. En **LIVE → SHIP TRACKING → AUTO**, dos lecturas compatibles permiten cambiar de cabina en ese dispositivo. El identificador interno del SDK tiene prioridad. Los nombres de clase pueden diferir del catálogo: si el SDK confirma una nave espacial pero su clase es desconocida o ambigua, se usa **Universal**. A pie, en EVA o sin lectura reciente no se intenta cambiar. Puedes elegir otra cabina manualmente.
+4. Para editar, usa **PERSONALIZAR CABINA**. Solo la incorporación confirmada agrega una copia al perfil elegido. AUTO prioriza las copias guardadas; ante varias coincidencias equivalentes, selecciona manualmente. Las plantillas generadas no crean perfiles DECK ni guardan el inventario del juego.
+
+NOVA consulta [UEX /vehicles](https://uexcorp.space/api/documentation/id/get_vehicles/) al cargar el catálogo si no existe una copia válida o han pasado 24 horas. No envía telemetría, nombres personales ni perfiles. Excluye conceptos, complementos y vehículos marcados como terrestres. La función principal es una clasificación orientativa (minería, salvage, médica, exploración, carga, mando, transporte, combate o universal), no una lectura de la actividad actual.
+
+**Sin internet:** se reutiliza la última descarga válida en `config/market-cache/ships-v1.json`. Con **start.bat** no se descarga el catálogo; si aún no hay caché, además de las seis cabinas originales hay diez modelos locales y la cabina universal. Los diseños guardados siguen disponibles aunque falte el catálogo. La demo temporal de cabinas específicas conserva su selección reducida.
 
 ## Cambio de cabina por nave (Fase 7C.6)
 

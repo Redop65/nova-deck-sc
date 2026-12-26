@@ -4,7 +4,7 @@ import { createDataSession } from "./data-session.js";
 import { createLayoutRenderer } from "./layout-renderer.js";
 
 export function createWidgetHost({ root, empty, summary, document, loadRuntime, readData, writeData, execute, executionContext,
-  confirm = () => false, getWidth, registry = createWidgetRegistry(), subscribeTelemetry }) {
+  confirm = () => false, getWidth, registry = createWidgetRegistry(), subscribeTelemetry, readMarket }) {
   let generation = 0, active = false, widgets = [], screen = null, variant = "desktop", resources = [];
   const cards = new Map(), layout = createLayoutRenderer({ root, getWidth });
   const sessions = new Map();
@@ -64,11 +64,14 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
           const scope = Object.freeze({ profileId, screenId, widgetId: widget.id });
           const definition = screen.widgets.find((entry) => entry.id === widget.id);
           if (factoryScreen && !["operations-checklist", "manual-data-display"].includes(widget.kind)
-              && !type.capabilities.includes("read-telemetry")) throw Error("Control no disponible en cabina de fábrica.");
+              && !type.capabilities.includes("read-telemetry") && !type.capabilities.includes("read-market")) throw Error("Control no disponible en cabina de fábrica.");
           const session = !type.capabilities.includes("read-data") ? null : factoryScreen ? factorySession(scope)
             : createDataSession({ scope, definition, datum: widget.datum, revision: result.revision, readData, writeData, alive });
-          const instance = type.capabilities.includes("read-telemetry")
-            ? type.mount({ root: card, widget, ui, alive, subscribeTelemetry,
+          const instance = type.capabilities.includes("read-telemetry") || type.capabilities.includes("read-market")
+            ? type.mount({ root: card, widget, ui, alive, subscribeTelemetry, session, confirm,
+                readMarket: (widget.kind === "mining-computer" || type.capabilities.includes("read-market")) && result.revision !== "local-preview" ? readMarket : undefined,
+                temporary: Boolean(factoryScreen) || result.revision === "local-preview",
+                preview: result.revision === "local-preview",
                 sessionFor: create => sessionFor(scope, widget.config, create) })
             : type.mount({ root: card, widget, ui, alive, session, execute, executionContext, confirm });
           resources.push({ blocked: () => session?.pending || instance?.dirty, dispose: () => instance?.dispose?.(), updateContext: () => {

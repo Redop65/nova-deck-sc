@@ -62,11 +62,12 @@ export function createCockpitFollow({ navigation, followSelect, shipStatus, tele
     }
   }
   function observe(source, shipId) {
-    if (!shipId || !/^[a-z]{1,32}$/.test(shipId) || !["SC", "DEMO"].includes(source)) {
+    if (!shipId || !/^(?:[a-z]{1,32}|uex[1-9]\d{0,9})$/.test(shipId) || !["SC", "DEMO"].includes(source)) {
       reset(); status("Nave sin identificar"); return;
     }
     const key = source + ":" + shipId;
-    const label = "NAVE // " + (shipId === "hullc" ? "HULL C" : shipId.toUpperCase());
+    const name = catalogue.find(c => c.factory && c.shipId === shipId)?.name;
+    const label = "NAVE // " + (name || (shipId === "hullc" ? "Hull C" : shipId)).toUpperCase();
     if (!enabled()) { status(label); return; }
     if (key !== previous) {
       reset(); previous = key;

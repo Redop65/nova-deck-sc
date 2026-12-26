@@ -1,4 +1,5 @@
 // Interpret one coherent, filtered MFD sample. No transport, storage or game actions.
+import { landingState } from "./landing.js";
 export const thresholds = {
   shields: ["Escudos", 20], hull: ["Integridad", 50], hydrogen: ["Hidrógeno", 25],
   quantum: ["Combustible Quantum", 20], oxygen: ["Oxígeno", 30],
@@ -55,6 +56,12 @@ export function evaluate(config, data, shipId) {
   if (["DEPLOYED", "DEPLOYING", "RETRACTED", "RETRACTING"].includes(flight?.gear)) {
     valid.add("gear");
     if (flight.gear === "DEPLOYED") add("gear", "Tren de aterrizaje", 2, "Extendido");
+  }
+  const landing = landingState(data?.["telemetry-landing"]);
+  if (landing.valid) valid.add("descent");
+  if (landing.level !== undefined) {
+    const seconds = landing.eta === 0 ? "<0,1" : landing.eta.toLocaleString("es-CL");
+    add("descent", "Descenso rápido", landing.level, seconds + " s al terreno · est.");
   }
   const mode = config.priority && config.priority !== "auto" ? config.priority : shipId;
   const order = Object.hasOwn(priority, mode) ? priority[mode] : priority.standard;

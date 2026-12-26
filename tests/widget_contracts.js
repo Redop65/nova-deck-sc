@@ -30,11 +30,11 @@ export async function runWidgetContracts({ registry, host, renderer, session, ma
   function snapshot(defs = [action, checklist, definition], profileId = "default", screenId = "overview") {
     return { profileId, screenId, revision: "base", screen: { id: screenId, widgets: clone(defs), layouts: { desktop: { columns: 12, rows: 8, items: defs.map((def, index) => ({ widgetId: def.id, x: index * 4, y: 0, width: 4, height: 6 })) } } }, widgets: defs.map(widget) };
   }
-  function fixture({ result = snapshot(), loader, context = () => ({ testMode: true }), confirm = () => true, registryOverride, write, read } = {}) {
+  function fixture({ result = snapshot(), loader, context = () => ({ testMode: true }), confirm = () => true, registryOverride, write, read, readMarket } = {}) {
     const root = node(), empty = node(), summary = node(), executions = [], writes = [], reads = [];
     let revision = "base", records = new Map();
     const engine = host.createWidgetHost({ root, empty, summary, document: { createElement: node }, registry: registryOverride,
-      loadRuntime: loader || (async () => clone(result)), executionContext: context, confirm, getWidth: () => 1200,
+      loadRuntime: loader || (async () => clone(result)), executionContext: context, confirm, readMarket, getWidth: () => 1200,
       execute: async (ref, options) => { executions.push({ ref, options }); return { button: ref.buttonId, test_mode: options.testMode }; },
       writeData: write || (async (scope, payload, expected) => {
         writes.push({ scope, payload, expected }); if (expected !== revision) throw Error("La configuración cambió (412)");
@@ -47,11 +47,15 @@ export async function runWidgetContracts({ registry, host, renderer, session, ma
     });
     return { root, empty, summary, executions, writes, reads, engine, mount: () => engine.mount({ profileId: "default", screenId: "overview", layoutVariant: "desktop" }) };
   }
-  await test("registry declares three operational types, six instruments and read-only warnings", () => {
+  await test("registry declares seven operational types, nine instruments and read-only warnings", () => {
     const types = registry.createWidgetRegistry().catalogue();
-    equal(types.map((item) => item.kind), ["action-group", "operations-checklist", "manual-data-display",
-      "telemetry-flight", "telemetry-ship", "telemetry-engineering", "telemetry-quantum", "telemetry-pilot", "telemetry-diagnostics", "master-warning"]);
-    assert(types.slice(3).every(t => t.dataSource === "telemetry" && t.capabilities.join() === "read-telemetry"));
+    equal(types.map((item) => item.kind), ["action-group", "operations-checklist", "manual-data-display", "mining-computer",
+      "salvage-computer", "cargo-computer", "route-planner",
+      "telemetry-flight", "telemetry-ship", "telemetry-engineering", "telemetry-quantum", "telemetry-pilot", "telemetry-diagnostics",
+      "telemetry-pfd", "telemetry-flight-systems", "telemetry-landing", "master-warning"]);
+    equal(types[3].capabilities, ["read-data", "write-manual", "read-telemetry"]);
+    assert(types.slice(4, 7).every(t => t.capabilities.join() === "read-data,write-manual,read-market"));
+    assert(types.slice(7).every(t => t.dataSource === "telemetry" && t.capabilities.join() === "read-telemetry"));
     assert(types.every((item) => item.version === 1 && item.minimum.width >= 240 && item.capabilities.length && item.dataSource));
   });
   await test("duplicate registration and unknown versions cannot load code", async () => {
@@ -59,6 +63,271 @@ export async function runWidgetContracts({ registry, host, renderer, session, ma
     const r = registry.createWidgetRegistry(); await rejects(() => r.resolve({ ...widget(definition), version: 2 }), "versión");
     await rejects(() => r.resolve({ ...widget(definition), kind: "external-url" }), "soportados");
     await rejects(() => r.resolve({ ...widget(definition), valid: false, error: "bad config" }), "bad config");
+  });
+  const mining = { id: "mine", kind: "mining-computer", version: 1, config: { title: "Mining Computer" } };
+  await test("logistics excludes pending salvage and detects incomplete prices", async () => {
+    const { manifest } = await import("/assets/mfd/logistics.js");
+    const sheet = { crew: 2, rmc: 3, cm: 1, pending: 7, capacity: 10, costs: 50, minutes: 30, rmcPrice: 100, cmPrice: 50 };
+    const m = manifest(sheet);
+    equal([m.used, m.free, m.net, m.hourly], [4, 6, 300, 600]);
+    equal(manifest({ ...sheet, cmPrice: null }).net, null);
+    equal(manifest({ items: [{ scu: 10, buy: 5, sell: 9 }], costs: 10 }).net, 30);
+  });
+  await test("route limits, continuity, capital and demand", async () => {
+    const { itinerary, opportunities } = await import("/assets/mfd/logistics.js");
+    const base = { product: "A", id: 1 };
+    const offers = [{ ...base, name: "Port", terminal: 1, stock: 8, buy: 10 },
+      { ...base, name: "Station", terminal: 2, demand: 4, price: 20 }];
+    const search = (budget, origin) => opportunities(offers, "a", 10, budget, 5, origin);
+    equal(search(500)[0].profit, 35); equal(search(35)[0].scu, 3);
+    equal(search(500, "Other"), []); offers[1].demand = 0; equal(search(500), []);
+    const leg = { origin: "A", destination: "B", scu: 4, buy: 10, sell: 20, minutes: 15, cost: 5 };
+    const plan = itinerary({ budget: 45, capacity: 4, legs: [leg, leg] });
+    equal([plan.net, plan.balance, plan.minutes, plan.warnings.length], [70, 115, 30, 1]);
+  });
+  for (const kind of ["cargo-computer", "salvage-computer", "route-planner"]) {
+    await test(kind + " isolated save and reload", async () => {
+      const f = fixture({ result: snapshot([{ id: "ops", kind, version: 1, config: { title: "Ops" } }]) });
+      await f.mount();
+      await control(f.root, "GUARDAR").emit("click");
+      await control(f.root, "RECARGAR").emit("click");
+      equal([f.writes.length, f.reads.length, f.executions.length], [1, 1, 0]);
+      f.engine.unmount();
+    });
+  }
+  await test("destination advisor separates missing demand from zero and never combines terminals", async () => {
+    const { destinations } = await import("/assets/mfd/market-advisor.js");
+    const cargo = [{ id: 1, scu: 5 }, { id: 2, scu: 2 }];
+    const price = (id, terminal, demand, price) => ({ id, terminal, demand, price });
+    const sales = destinations(cargo, [
+      price(1, 1, 8, 999), price(2, 2, 2, 999),
+      price(1, 3, null, 100), price(2, 3, null, 20),
+      price(1, 4, 0, 300), price(2, 4, 1, 100),
+      price(1, 5, 5, 50), price(2, 5, 2, 100),
+    ], 50);
+    equal(sales.slice(0, 3).map(s => [s.terminal, s.net, s.expected]),
+      [[5, 400, 400], [3, 490, null], [4, 1650, 50]]);
+    assert(sales.slice(3).every(s => !s.complete && s.net == null));
+    equal(destinations(cargo, [price(1, 1, 10, 30), price(2, 1, 10, 30)], null)[0].net, null);
+  });
+  await test("refinery comparison weights raw bonuses without altering yields or historical prices", async () => {
+    const { evaluateLot } = await import("/assets/mfd/market-advisor.js");
+    const lot = { cost: 20, ores: [{ name: "A", scu: 3 }, { name: "B", scu: 1 }] };
+    const data = {
+      minerals: [{ id: 1, rawId: 2, name: "a" }, { id: 3, rawId: 4, name: "B" }],
+      raw: [2, 4].map(id => ({ id, terminal: 8, price: 50, demand: null })),
+      refined: [1, 3].map(id => ({ id, terminal: 9, price: 100, demand: 8 })),
+      bonuses: [{ id: 2, terminal: 5, bonus: -5 }, { id: 4, terminal: 5, bonus: 15 }, { id: 4, terminal: 6, bonus: 20 }],
+    };
+    const before = clone(lot);
+    const report = evaluateLot(lot, [{ recovery: 80, fee: 30 }], data, { direct: 10, refined: 20 });
+    equal([report.raw[0].net, report.plans[0].best.net, report.plans[0].difference], [170, 250, 80]);
+    equal(report.refineries.map(r => r.mean), [0, null]); equal(lot, before);
+    await rejects(() => evaluateLot(lot, [], { ...data, minerals: [] }, {}), "equivalencia");
+    equal(evaluateLot(lot, [], { ...data, raw: [] }, {}).raw, []);
+  });
+  await test("destination panel requests only fixed public feeds on explicit click, never saves", async () => {
+    const calls = [];
+    const f = fixture({ result: snapshot([mining]), readMarket: async (_, key) => {
+      calls.push(key);
+      if (key === "bonuses") throw Error("offline");
+      return { source: "cache", fetchedAt: 2000, stale: true,
+        items: key === "minerals" ? [{ name: "A", id: 1, rawId: 2 }] :
+          [{ terminal: 3, name: "Central", price: 50, demand: null, id: 2 }] };
+    } });
+    await f.mount();
+    try {
+      await control(f.root, "+ MINERAL").emit("click");
+      const inputs = descendants(f.root).filter(el => el.tag === "input");
+      inputs[4].value = "30"; inputs[5].value = "A"; inputs[7].value = "2";
+      await descendants(f.root).find(el => el.tag === "fieldset").emit("input");
+      equal(calls, []); await control(f.root, "COMPARAR DESTINOS").emit("click");
+      equal(calls, ["minerals", "raw", "refined", "bonuses"]);
+      assert(descendants(f.root).some(e => e.textContent.includes("Central · Neto teórico 70 aUEC")));
+      assert(descendants(f.root).some(e => e.textContent.includes("ANTIGUA")));
+      assert(!f.executions.length && !f.writes.length);
+    } finally { f.engine.unmount(); }
+  });
+  await test("market opt-in, import, refresh, manual override and no lot changes", async () => {
+    let calls = 0, allowed = false;
+    const f = fixture({ result: snapshot([mining]), confirm: () => allowed, readMarket: async () => ({
+      source: "cache", stale: true, fetchedAt: 1000, items: [{ id: 5, name: "A", price: ++calls * 10 }],
+    }) });
+    await f.mount();
+    const click = label => control(f.root, label).emit("click");
+    equal(calls, 0);
+    await click("CONSULTAR UEX"); await click("IMPORTAR PRECIO");
+    assert(!control(f.root, "USAR"));
+    allowed = true;
+    await click("IMPORTAR PRECIO"); await click("CONSULTAR UEX"); await click("ACTUALIZAR VINCULADOS");
+    equal(f.writes.length, 0); await click("GUARDAR");
+    const first = f.writes[0].payload.value;
+    equal(first.ores, []); equal(first.intelligence.catalog, [{ name: "A", price: 20, uexId: 5, fetchedAt: 1000 }]);
+    const row = descendants(f.root).find(el => el.children.includes(control(f.root, "USAR")));
+    descendants(row).find(el => el.tag === "label" && el.textContent.startsWith("Precio")).children[0].value = "18";
+    await row.emit("input"); await click("ACTUALIZAR VINCULADOS"); await click("GUARDAR");
+    equal(f.writes[1].payload.value.intelligence.catalog, [{ name: "A", price: 18 }]);
+    assert(!f.executions.length); f.engine.unmount();
+  });
+  await test("market bulk refresh never imports new or unavailable prices", async () => {
+    const { mergeQuotes } = await import("/assets/mfd/market-picker.js");
+    const old = [{ name: "A", price: 5, uexId: 1, fetchedAt: 9 }, { name: "B", price: 11 }];
+    const snapshot = { fetchedAt: 10, items: [{ name: "A", price: null, id: 1 }, { name: "B", price: 10, id: 2 }] };
+    equal(mergeQuotes(old, snapshot, null).rows, old);
+    snapshot.items[0] = { name: "X", id: 1, price: 100 };
+    await rejects(() => mergeQuotes(old, snapshot, null), "identificador");
+  });
+  await test("intelligence ranks estimated net then time and excludes unsold trips from site rates", async () => {
+    const { compareMethods, siteStats } = await import("/assets/mfd/mining-intelligence.js");
+    const lot = { site: "Zona", cost: 100, ores: [{ scu: 10, price: 100 }, { scu: 2, price: 500 }] };
+    const methods = [{ name: "A", fee: 300, recovery: 90, minutes: 90 },
+      { name: "B", fee: 100, recovery: 80, minutes: 30 }, { name: "C", fee: 500, recovery: 95, minutes: 10 }];
+    equal(compareMethods(lot, methods).map(m => [m.name, m.net]), [["B", 1400], ["A", 1400], ["C", 1300]]);
+    equal(compareMethods({ ...lot, cost: null }, methods), null);
+    equal(compareMethods({ ...lot, ores: [{ scu: 1, price: null }] }, methods), null);
+    const trip = { lot, minutes: 30, sale: 500, orders: [{ fee: 50 }] };
+    const sites = siteStats([trip, { ...trip, sale: null },
+      { ...trip, lot: { ...lot, site: "zona" }, sale: 0, minutes: 90 },
+      { ...trip, lot: { ...lot, site: "Otra" }, sale: 0 }]);
+    equal(sites.map(s => [s.site, s.count, s.hourly]), [["Zona", 2, 100], ["Otra", 1, -300]]);
+  });
+  await test("catalog applies explicitly to current ore only and persists alongside methods and historical quotes", async () => {
+    const f = fixture({ result: snapshot([mining]) }); await f.mount();
+    const input = label => descendants(f.root).find(el => el.tag === "label" && el.textContent === label).children[0];
+    const click = title => control(f.root, title).emit("click");
+    await click("+ PRECIO"); await click("GUARDAR"); equal(f.writes.length, 0);
+    input("Nombre del mineral").value = "A"; input("Precio · aUEC/SCU").value = "100,5";
+    await click("USAR");
+    input("Zona / roca").value = "Sitio"; input("Costes · aUEC").value = "10";
+    input("A bordo · SCU").value = "2"; input("Trabajo activo · minutos").value = "20";
+    await click("REGISTRAR EXPEDICIÓN");
+    input("Precio · aUEC/SCU").value = "200"; equal(input("aUEC / SCU").value, "100.5");
+    await click("USAR"); await click("+ MÉTODO");
+    input("Método").value = "Prueba"; input("Recuperación · %").value = "90";
+    input("Tarifa total · aUEC").value = "50"; input("Duración · min").value = "45";
+    await click("GUARDAR");
+    const value = f.writes[0].payload.value;
+    equal([value.ores.length, value.ores[0].price, value.expeditions[0].lot.ores[0].price], [1, 200, 100.5]);
+    equal(value.intelligence.methods[0].minutes, 45);
+    await click("RECARGAR");
+    assert(descendants(f.root).some(el => el.textContent.includes("Neto est. 300 aUEC")));
+    assert(!f.executions.length); f.engine.unmount();
+  });
+  await test("mining log separates projected and closed net, weighted hourly income and due times", async () => {
+    const { closedTotals, earnings, orderStatus } = await import("/assets/mfd/mining-operations.js");
+    const order = { started: 1000, minutes: 60, fee: 20, collected: false };
+    const trip = { lot: { cost: 10 }, orders: [order], minutes: 30, sale: null };
+    equal(earnings(trip, 130), { net: 100, hourly: 200 });
+    equal(earnings(trip, null), { net: null, hourly: null });
+    equal(closedTotals([trip]).hourly, null);
+    const sold = { ...trip, orders: [{ ...order, collected: true }], sale: 130 };
+    equal(closedTotals([trip, sold, { ...sold, sale: 0, minutes: 90 }]),
+      { count: 2, net: 70, minutes: 120, hourly: 35 });
+    equal(orderStatus(order, 1000), "1 h 0 min restantes");
+    equal(orderStatus(order, 3600999), "0 h 1 min restantes");
+    assert(orderStatus(order, 3601000).startsWith("Lista"));
+    equal(orderStatus({ ...order, collected: true }, 3601000), "Recogida");
+  });
+  await test("mining operation captures an independent lot and persists orders and sales only on save", async () => {
+    const f = fixture({ result: snapshot([mining]) }); await f.mount();
+    try {
+      const fields = () => descendants(f.root).filter(el => el.tag === "input");
+      const input = label => descendants(f.root).find(el => el.tag === "label" && el.textContent === label).children[0];
+      const click = title => control(f.root, title).emit("click");
+      fields()[0].value = "Zona"; fields()[4].value = "100";
+      input("Trabajo activo · minutos").value = "30";
+      await click("REGISTRAR EXPEDICIÓN");
+      fields()[0].value = "Otra";
+      input("Refinería / proceso").value = "Centro";
+      input("Minutos restantes").value = "60";
+      input("Tarifa · aUEC").value = "50";
+      await click("AÑADIR ORDEN");
+      assert(!control(f.root, "REGISTRAR VENTA") && !f.writes.length && f.engine.busyForNavigation);
+      await click("GUARDAR");
+      const first = f.writes[0].payload.value;
+      equal([first.site, first.expeditions[0].lot.site], ["Otra", "Zona"]);
+      await click("MARCAR RECOGIDA");
+      input("Venta total real · aUEC").value = "500";
+      await click("REGISTRAR VENTA");
+      assert(descendants(f.root).some(el => el.textContent.includes("700 aUEC/h activa")));
+      await click("GUARDAR");
+      equal(f.writes.length, 2);
+      assert(!first.expeditions[0].orders[0].collected);
+      await click("ELIMINAR EXPEDICIÓN");
+      await click("RECARGAR");
+      assert(control(f.root, "REABRIR") && !f.executions.length);
+    } finally { f.engine.unmount(); }
+  });
+  await test("assistant maximizes incremental value without replacing cargo or saving projections", async () => {
+    const f = fixture({ result: snapshot([mining]) }); await f.mount();
+    for (let i = 0; i < 2; i++) await control(f.root, "+ MINERAL").emit("click");
+    const all = tag => descendants(f.root).filter(el => el.tag === tag);
+    const inputs = all("input");
+    ["Zona", "500", "10", "1", "500", "A", "10", "2", "20", "200", "B", "80", "1", "90", "100"]
+      .forEach((v,i) => inputs[i].value = v);
+    await all("fieldset")[0].emit("input");
+    const panel = all("details")[0];
+    const [cost, a, b] = descendants(panel).filter(el => el.tag === "input");
+    const edit = () => panel.emit("input");
+    const contains = s => descendants(panel).some(el => el.textContent.includes(s));
+    a.value = "5"; b.value = "4,5"; await edit();
+    assert(contains("Falta coste") && contains("1. B") && contains("Cargar 1,5 de 5 SCU"));
+    cost.value = "65"; await edit(); assert(contains("Rentable · Neto extra: 400 aUEC"));
+    cost.value = "465"; await edit(); assert(contains("Punto de equilibrio"));
+    cost.value = "466"; await edit(); assert(contains("Pérdida"));
+    cost.value = "-2"; await edit(); assert(!contains("Pérdida"));
+    await control(f.root, "GUARDAR").emit("click");
+    const saved = f.writes[0].payload.value;
+    equal([saved.cost, saved.ores[0].scu, saved.ores[1].scu, saved.ores[0].available], [500, 2, 1, undefined]);
+    assert(!f.executions.length);
+    f.engine.unmount();
+  });
+  await test("assistant handles missing, full, fractional and zero-value cargo", async () => {
+    const { planRock } = await import("/assets/mfd/mining-assistant.js");
+    const ore = { name: "A", available: 1, recovery: 80, price: 100 };
+    await rejects(() => planRock(null, [ore], 0), "capacidad");
+    for (const free of [0, -1]) await rejects(() => planRock(free, [ore], 0), "Sin espacio");
+    await rejects(() => planRock(1, [{ ...ore, price: null }], 0), "precio");
+    await rejects(() => planRock(1, [], 0), "extraíbles");
+    const plan = planRock(0.301, [{ ...ore, available: 0.3 }, ore], 0);
+    equal([plan.remaining, plan.ranked[1].take, plan.net], [0, 0.001, 24.08]);
+    equal(planRock(1, [{ ...ore, recovery: 0 }], 0).remaining, 1);
+  });
+  await test("mining estimates keep mass, cargo and projected sale distinct", async () => {
+    const f = fixture({ result: snapshot([mining]) }); await f.mount();
+    await control(f.root, "+ MINERAL").emit("click");
+    const inputs = descendants(f.root).filter(el => el.tag === "input");
+    ["Site", "1200", "32", "2", "100", "Test", "25", "10,5", "90", "1000"].forEach((v,i) => inputs[i].value = v);
+    const edit = () => descendants(f.root).find(el => el.tag === "fieldset").emit("input");
+    const results = () => descendants(f.root).filter(el => el.tag === "dd").map(el => el.textContent);
+    await edit(); assert(f.engine.busyForNavigation && !f.writes.length);
+    equal(results(), ["12,5", "19,5", "25%", "9,45", "9.450 aUEC", "9.350 aUEC"]);
+    assert(descendants(f.root).some(el => el.textContent.includes("Masa: 300")));
+    inputs[1].value = ""; inputs[4].value = ""; inputs[2].value = "10"; await edit();
+    equal(results(), ["12,5", "-2,5", "25%", "9,45", "9.450 aUEC", "—"]);
+    inputs[9].value = ""; inputs[3].value = ""; await edit();
+    equal(results(), ["—", "—", "25%", "9,45", "—", "—"]);
+    inputs[9].value = "0"; inputs[3].value = "0"; await edit();
+    equal(results()[4], "0 aUEC");
+    await control(f.root, "GUARDAR").emit("click");
+    assert(!f.engine.busyForNavigation && f.writes.length === 1 && !f.executions.length);
+    equal(f.writes[0].payload.value.ores, [{ name: "Test", share: 25, scu: 10.5, recovery: 90, price: 0 }]);
+    f.engine.unmount();
+  });
+  await test("mining rejects duplicate rows, invalid shares and retains draft on conflict", async () => {
+    let attempts = 0;
+    const f = fixture({ result: snapshot([mining]), write: async () => { attempts++; throw Error("412"); } });
+    await f.mount();
+    for (let i = 0; i < 2; i++) await control(f.root, "+ MINERAL").emit("click");
+    const inputs = descendants(f.root).filter(el => el.tag === "input");
+    const save = () => control(f.root, "GUARDAR").emit("click");
+    inputs[5].value = "A"; inputs[10].value = " a "; await save();
+    inputs[10].value = "B"; inputs[6].value = "60"; inputs[11].value = "40.001"; await save();
+    inputs[11].value = "40"; inputs[7].value = "-1"; await save();
+    equal(attempts, 0);
+    inputs[7].value = "8"; await save(); equal(attempts, 1);
+    assert(inputs[7].value === "8" && descendants(f.root).some(el => el.textContent.includes("412")));
+    f.engine.unmount();
   });
   await test("host mount and layout are inert until explicit action click", async () => {
     const f = fixture(); await f.mount(); f.engine.renderLayout("phone-portrait"); f.engine.updateContext();

@@ -7,6 +7,8 @@ set "VENV_PY=.venv\Scripts\python.exe"
 if exist "runtime\python.exe" set "VENV_PY=runtime\python.exe"
 set "TELEMETRY_ARG="
 set "OFFLINE=NO"
+set "NOVA_UEX=0"
+set "NOVA_OFFLINE=0"
 set "OPEN_BROWSER=ASK"
 set "TEST_ARG="
 set "MODE_LABEL=MODO NORMAL"
@@ -23,11 +25,13 @@ if /I "%~1"=="--live" set "MODE=LIVE"
 if /I "%~1"=="--demo" set "MODE=DEMO"
 if /I "%~1"=="--check" set "CHECK_ONLY=YES"
 if /I "%~1"=="--offline" set "OFFLINE=YES"
+if /I "%~1"=="--uex" set "NOVA_UEX=1"
 if /I "%~1"=="--shortcut" goto :create_shortcut
 shift
 goto :parse_args
 
 :args_done
+if "%OFFLINE%"=="YES" set "NOVA_OFFLINE=1"
 rem Explicit simulation always wins, regardless of argument order.
 if defined TEST_ARG if "%MODE%"=="MENU" set "MODE=TEST"
 if defined TEST_ARG if "%MODE%"=="NORMAL" set "MODE=TEST"

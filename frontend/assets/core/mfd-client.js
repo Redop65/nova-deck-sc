@@ -5,8 +5,16 @@ export function createMfdClient({ requestJson }) {
   }
   function dataPath(scope) { return `${screenPath(scope)}/widgets/${encodeURIComponent(scope.widgetId)}/data`; }
   return {
-    readTelemetry(signal, kinds = []) {
-      const query = kinds.map(kind => "instrument=" + encodeURIComponent(kind)).join("&");
+    readMarket(signal, resource = "minerals") {
+      return requestJson("/api/mfd/market/" + encodeURIComponent(resource), {
+        signal, cache: "no-store", mode: "same-origin", headers: { "X-Nova-Market": "catalog" },
+      });
+    },
+    readTelemetry(signal, kinds = [], flight = false, mining = false) {
+      const params = kinds.map(kind => "instrument=" + encodeURIComponent(kind));
+      if (flight) params.push("flight=1");
+      if (mining) params.push("mining=1");
+      const query = params.join("&");
       return requestJson("/api/mfd/telemetry" + (query ? "?" + query : ""), { signal, cache: "no-store", mode: "same-origin" });
     },
     loadRuntime: (scope) => requestJson(`${screenPath(scope)}/runtime`),

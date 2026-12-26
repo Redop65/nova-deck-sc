@@ -108,7 +108,7 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
     const doc = { hidden: false, addEventListener: (_, cb) => listeners.add(cb), removeEventListener: (_, cb) => listeners.delete(cb) };
     let timestamp = 0;
     const strip = telemetry.createTelemetryStrip({ root, notice, document: doc,
-      read: (signal, kinds) => new Promise((resolve, reject) => requests.push({ signal, kinds, resolve, reject })),
+      read: (signal, kinds, flight, mining) => new Promise((resolve, reject) => requests.push({ signal, kinds, flight, mining, resolve, reject })),
       now: () => timestamp, schedule: (cb, delay) => { timers.set(cb, delay); return cb; },
       cancel: cb => timers.delete(cb) });
     return { strip, root, notice, status, requests, timers, listeners,
@@ -122,21 +122,294 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
   }
   const live = { source: "DEMO", status: "LIVE", age: 10,
     data: { speed: 0, shields: 0, engines: false, drive: "TRAVELING", pulse: 76, fps: 60 } };
+  await test("mining subscribes once, shares legacy readings and clears stale operator mode", async () => {
+    const f = feed(), received = [], urls = [];
+    const remove = f.strip.subscribe("mining-computer", value => received.push(value.data));
+    f.strip.subscribe("telemetry-flight", () => {});
+    f.strip.start();
+    const req = f.requests[0];
+    equal(req.kinds, ["telemetry-flight"]); assert(req.mining && !req.flight);
+    await client.createMfdClient({ requestJson: url => urls.push(url) }).readTelemetry(null, req.kinds, req.flight, req.mining);
+    equal(urls, ["/api/mfd/telemetry?instrument=telemetry-flight&mining=1"]);
+    req.resolve({ ...live, mining: { operatorMode: "MINING" } }); await Promise.resolve();
+    equal(received.at(-1), { operatorMode: "MINING" });
+    f.fire(2990); assert(!received.at(-1)); remove();
+    f.fire(500); assert(!f.requests[1].mining); f.strip.stop();
+  });
   function instrumentCard(kind, check) {
     const root = document.createElement("section");
     root.style.width = "240px";
     const ui = { header() {}, node: (tag, className = "", textContent = "") =>
       Object.assign(document.createElement(tag), { className, textContent }) };
-    let receive;
+    const handlers = new Map();
+    let instance;
     document.body.append(root);
     try {
-      instruments.find(i => i.kind === kind).mount({ root, widget: { kind, config: { title: kind } },
-        ui, alive: () => true, subscribeTelemetry: (_, cb) => { receive = cb; } });
-      check(root, data => receive({ source: "SC", label: "Conectado", data }));
-    } finally { root.remove(); }
+      instance = instruments.find(i => i.kind === kind).mount({ root, widget: { kind, config: { title: kind } },
+        ui, preview: true, alive: () => true, subscribeTelemetry: (key, cb) => {
+          handlers.set(key, cb); return () => handlers.delete(key);
+        } });
+      check(root, (data, key = kind, context = {}) =>
+        handlers.get(key)({ source: "SC", label: "Conectado", data, ...context }), handlers);
+    } finally { instance?.dispose(); root.remove(); }
+    equal(handlers.size, 0);
   }
+  await test("Quantum: shared readings, measured ETA, privacy, cancellation and expiry", () => {
+    instrumentCard("telemetry-quantum", (root, render, handlers) => {
+      equal([...handlers.keys()], ["telemetry-quantum"]);
+      const text = selector => root.querySelector(selector).textContent;
+      const travel = () => [...root.querySelectorAll(".qn-travel dd")].map(el => el.textContent);
+      const frame = {drive:"TRAVELING", distance:56644072600, eta:207, progress:3.7,
+        destination:"Area18", place:["Stanton","microTech"], qt:79.4, spool:100, calibration:100};
+      render(frame);
+      equal(travel(), ["En tránsito","00:03:27","56.644.072,6 km","79,4%"]);
+      equal(text(".qn-progress dd"), "3,7%");
+      equal(text(".qn-location dd"), "Stanton › microTech");
+      render({...frame,drive:"ALIGNING",qdrv:"MINOR_ON",spool:0,calibration:35});
+      equal(travel(), ["Alineando","—","—","79,4%"]);
+      equal(text(".qn-destination dd"), "Area18");
+      equal(text(".qn-progress dd"), "—");
+      equal(root.querySelector(".qn-warning").dataset.level, "Aviso");
+      render({...frame,drive:"COOLDOWN",qdrv:"MAJOR_FLASHING"});
+      equal(text(".qn-destination dd"), "—");
+      equal(root.querySelector(".qn-warning").dataset.level, "Grave");
+      render({drive:"TRAVELING",eta:0,qt:0,progress:0,distance:0});
+      equal(travel(), ["En tránsito","00:00:00","0 m","0%"]);
+      equal(text(".qn-progress dd"), "0%");
+      equal(text(".qn-location dd"), "—");
+      assert(root.querySelector(".qn-warning").hidden);
+      equal(root.querySelector(".instrument-body").dataset.namesLocal, "true");
+      render({...frame,distance:Infinity,eta:NaN,qt:-1,calibration:101,spool:false});
+      equal(travel(), ["En tránsito","—","—","—"]);
+      equal(text(".qn-progress dd"), "—");
+      assert(text(".qn-hint").includes("Sin referencia"));
+      render(undefined);
+      assert([...root.querySelectorAll("dd")].every(el => el.textContent === "—"));
+      assert(!root.textContent.includes("Area18"));
+    });
+  });
+  await test("Quantum: view changes preserve data, long names are inert and fit narrow MFDs", () => {
+    instrumentCard("telemetry-quantum", (root, render) => {
+      const button = root.querySelector(".fd-view"), select = root.querySelector(".fd-quality");
+      const change = value => { select.value = value; select.dispatchEvent(new Event("change")); };
+      render({drive:"TRAVELING",distance:1e15,eta:1e9,progress:97.8,qt:100,place:["x".repeat(88)],
+        destination:"<img>" + "A".repeat(83)});
+      for (const width of [206,240,320,480,650]) {
+        root.style.width = width + "px";
+        assert(root.scrollWidth <= root.clientWidth, "Quantum overflow " + width);
+      }
+      assert(!root.querySelector("img"));
+      button.click(); equal(button.textContent, "Perspectiva");
+      change("eco"); assert(button.hidden);
+      change("classic"); assert(root.querySelector(".qn-hud").hidden);
+      render({drive:"TRAVELING",distance:820,progress:99.9});
+      change("ultra");
+      equal(root.querySelector(".qn-progress dd").textContent,"99,9%");
+      assert(root.querySelector(".qn-travel").textContent.includes("820 m"));
+      equal(root.querySelectorAll("canvas").length,1);
+    });
+  });
+  await test("Quantum: Eco redraws the same measured corridor on rotation, then clears it on signal loss", async () => {
+    const { createHologram } = await import("/assets/mfd/holo-renderer.js");
+    const { quantumPose, drawQuantum } = await import("/assets/mfd/quantum-scene.js");
+    let callback, visible, resize, width = 220, frame = 0, view, sample = {progress:0};
+    const win = {
+      requestAnimationFrame(fn) { callback = fn; return ++frame; }, cancelAnimationFrame() {},
+      removeEventListener() {},
+      ResizeObserver: class { constructor(fn) { resize = fn; } observe() {} disconnect() {} },
+      IntersectionObserver: class { constructor(fn) { visible = fn; } observe() {} disconnect() {} },
+    };
+    const doc = { defaultView:win, addEventListener() {}, removeEventListener() {},
+      createElement() { throw Error("No WebGL needed for Eco"); } };
+    const buffer = document.createElement("canvas");
+    const canvas = {ownerDocument:doc, get clientWidth() {return width;},
+      get width() {return buffer.width;}, set width(n) {buffer.width=n;}, set height(n) {buffer.height=n;},
+      getContext: () => buffer.getContext("2d")};
+    const positions = [];
+    const renderer = createHologram(canvas,[],m => {view=m;},(ctx,camera) => {
+      positions.push(camera.project(0,0,quantumPose(sample).offset)[0]);
+      drawQuantum(ctx,camera,sample);
+    }, () => quantumPose(sample));
+    try {
+      renderer.configure("eco",false);
+      visible([{isIntersecting:true}]); callback(1000);
+      equal([view,buffer.width],["2D",330]);
+      visible([{isIntersecting:false}]); width=400; resize(); equal(frame,1);
+      sample={progress:50}; visible([{isIntersecting:true}]); callback(1500);
+      equal(buffer.width,600);
+      sample={progress:100}; renderer.invalidate(); callback(2000);
+      assert(positions[0]<0 && positions[1]===0 && positions[2]>0, "direction of observed travel");
+      const pixel = () => buffer.getContext("2d").getImageData(557,300,1,1).data;
+      assert(pixel()[0]>pixel()[2],"amber endpoint");
+      sample={progress:null, spool:null, calibration:null}; renderer.invalidate(); callback(2500);
+      equal(pixel()[3],0);
+      equal(frame,4);
+    } finally { renderer.dispose(); }
+  });
+  await test("Ship display: one subscription, SDK sector order, zero, unknown and global-only", () => {
+    instrumentCard("telemetry-ship", (root, render, handlers) => {
+      equal([...handlers.keys()], ["telemetry-ship"]);
+      const values = () => [...root.querySelectorAll(".sh-face:not([hidden])")].map(box => box.textContent);
+      render({faces:[100,0,null,28.5], shields:80});
+      equal(values(), ["Proa100%", "Popa0%", "Babor—", "Estribor28,5%"]);
+      equal([...root.querySelectorAll(".sh-face")].map(box => box.dataset.tone), ["normal","critical","unknown","low"]);
+      equal(root.querySelector(".sh-totals > :last-child dd").textContent,"80%");
+      render({faces:[24,95]}); equal(values(), ["Proa24%", "Popa95%"]);
+      render({faces:[0]}); equal(values(), ["Burbuja0%"]);
+      render({faces:[1,2,3], shields:42}); equal(values(), ["Global42%"]);
+      render({faces:[Infinity, -1], health:NaN}); equal(values(), ["Proa—","Popa—"]);
+      render(undefined); equal(values(), []);
+      assert(root.querySelector(".sh-status").dataset.tone === "unknown");
+    });
+  });
+  await test("Ship display: explicit impact vs shield drain, hull loss and no inferred damage after reset", () => {
+    instrumentCard("telemetry-ship", (root, render) => {
+      const stage = root.querySelector(".sh-stage"), status = root.querySelector(".sh-status");
+      const update = (health, context = {}, hit, faces = [0,0]) =>
+        render({ health, faces, hit }, "telemetry-ship", { shipId: "polaris", ...context });
+      update(100, {}, "OFF", [100,100]); update(100);
+      equal(stage.dataset.pulse, ""); assert(!status.textContent.includes("Impacto"));
+      update(89, {}, "MINOR_FLASHING"); equal(stage.dataset.pulse, "low");
+      assert(status.textContent.includes("Impacto"));
+      update(89, {}, "MINOR_ON"); equal(stage.dataset.pulse, "");
+      update(40); equal(stage.dataset.pulse, "critical"); assert(status.textContent.includes("Baja"));
+      update(99); equal(stage.dataset.pulse, "");
+      update(80, {shipId:"corsair"}); equal(stage.dataset.pulse, "");
+      update(70, {shipId:"corsair",source:"DEMO"}); equal(stage.dataset.pulse, "");
+      update(60, {shipId:"corsair",source:"DEMO"}, null, [88]); equal(stage.dataset.pulse, "");
+      update(0, {}, "MAJOR_ON"); equal(root.querySelector(".instrument-body").dataset.hull,"critical");
+      assert(status.textContent.includes("Impacto grave"));
+      render(undefined); equal(stage.dataset.pulse, ""); assert(!status.textContent.includes("Impacto"));
+      update(0); equal(stage.dataset.pulse, "");
+    });
+  });
+  await test("Ship display: changes of camera, quality, layout and preview keep existing instruments", () => {
+    instrumentCard("telemetry-ship", (root, render) => {
+      const button = root.querySelector(".fd-view"), select = root.querySelector(".fd-quality");
+      const change = value => { select.value = value; select.dispatchEvent(new Event("change")); };
+      render({health:32, shields:27, faces:[82,18,57,84], hit:"MAJOR_FLASHING"});
+      button.click(); equal(button.textContent, "Perspectiva");
+      for (const width of [206,240,320,480,650]) {
+        root.style.width = width + "px";
+        assert(root.scrollWidth <= root.clientWidth, "Ship Display overflow " + width);
+      }
+      change("eco"); assert(button.hidden);
+      change("classic"); assert(root.querySelector(".sh-hud").hidden);
+      render({health:83, shields:51, faces:[51], h2:46, qt:83, master:"SCM", doors:"CLOSED"});
+      assert(root.querySelector(".fd-classic").textContent.includes("51%"));
+      change("ultra"); assert(!root.querySelector(".sh-hud").hidden);
+      equal(root.querySelector(".sh-face").textContent,"Burbuja51%");
+      assert(root.querySelector(".instrument-body").textContent.includes("SCM"), "SCM preserved during view change");
+      render({health:83, shields:51});
+      equal(root.querySelector(".sh-face").textContent,"Global51%");
+      assert(!root.querySelector(".instrument-body").textContent.includes("SCM"), "missing mode must clear");
+      equal(root.querySelectorAll("canvas").length, 1);
+    });
+  });
+  await test("Ship shell: zero, unknown, damaged and healthy sectors project into the correct quadrants", async () => {
+    const { drawShields } = await import("/assets/mfd/shield-shell.js");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 320;
+    const ctx = canvas.getContext("2d");
+    const camera = {eye:[0,1,0], perspective:0, project:(x,y,z)=>[x,z]};
+    ctx.fillStyle = "#204080"; ctx.fillRect(150,150,20,20);
+    drawShields(ctx, camera, {health:10,sectors:[75,0,null,40]});
+    const pixels = ctx.getImageData(0,0,320,320).data;
+    function sample(x,y,r=6) {
+      let color = [0,0,0,0];
+      for(let i=x-r;i<=x+r;i++) for(let j=y-r;j<=y+r;j++) {
+        const pos = (j*320+i)*4;
+        if (pixels[pos+3]>color[3]) color = [...pixels.slice(pos,pos+4)];
+      }
+      return color;
+    }
+    const [front, back, left, right, hull] = [sample(160,3,2),sample(160,316,3),
+      sample(43,160),sample(277,160),sample(160,160,1)];
+    assert(front[2]>front[0] && front[3]>200, "front shield");
+    assert(back[0]>back[2] && back[3]>0, "depleted rear");
+    assert(left[3]>0 && left[3]<160 && left[2]>left[0], "unknown port");
+    assert(right[0]>right[2] && right[1]>right[2] && right[3]>200, "low starboard");
+    assert(hull[0]>hull[2], "global damage tint");
+  });
+  await test("Flight Display: tapes, zero, units, signed readings and invalid fields", () => {
+    instrumentCard("telemetry-flight", (root, render) => {
+      const text = selector => root.querySelector(selector).textContent;
+      render({speed:0, alt:-20, heading:359, radar:0, vs:0, g:0});
+      equal([text(".fd-speed strong"),text(".fd-alt strong"),text(".fd-g")], ["0","-20","0 G"]);
+      assert(text(".fd-readouts").includes("0 m/s"));
+      render({speed:12300, alt:12000, heading:1, radar:10000000, vs:-4.5, g:1.4});
+      equal([text(".fd-speed strong"),text(".fd-speed small"),text(".fd-alt small")], ["12,3","km/s","km"]);
+      assert(text(".fd-readouts").includes("↓ -4,5 m/s") && text(".fd-readouts").includes("10000 km"));
+      assert(text(".pfd-strip").includes("N"));
+      for (const width of [206, 240, 360, 620]) {
+        root.style.width = width + "px";
+        render({speed:1e9, alt:-1e15, radar:1e7, vs:-1e9, heading:360, g:1e6});
+        assert(root.scrollWidth <= root.clientWidth, "Flight Display overflow " + width);
+      }
+      render({speed:Infinity, alt:3.4e38, radar:3.4e38, vs:NaN, heading:999, g:-Infinity});
+      assert(!/Infinity|NaN/.test(text(".fd-hud")));
+      assert([...root.querySelectorAll(".fd-ticks,.pfd-strip")].every(t => t.hidden));
+      equal(text(".fd-speed strong"),"—");
+      render(undefined);
+      equal(text(".fd-g"),"— G");
+    });
+  });
+  await test("Flight Display: approach expiry and proximity do not retain old alerts", () => {
+    instrumentCard("telemetry-flight", (root, render) => {
+      const banner = root.querySelector(".fd-approach");
+      const measured = { radarM:18, verticalMps:-5, landed:false };
+      render({speed:42});
+      render({measured, estimated:{terrainSeconds:4}}, "telemetry-landing");
+      equal(banner.dataset.level,"0"); assert(banner.textContent.includes("Est. 4 s"));
+      render({measured:{...measured, proximity:"MINOR_ON"}}, "telemetry-landing");
+      equal(banner.dataset.level,"1");
+      render(undefined, "telemetry-landing");
+      equal(banner.textContent,"Sin referencia");
+      equal(root.querySelector(".fd-speed strong").textContent,"42");
+    });
+  });
+  await test("Flight Display: cameras and view selection do not drop readings", () => {
+    instrumentCard("telemetry-flight", (root, render) => {
+      const select = root.querySelector(".fd-quality"), button = root.querySelector(".fd-view");
+      const change = value => { select.value = value; select.dispatchEvent(new Event("change")); };
+      render({speed:81, alt:400, gear:"RETRACTED"});
+      button.click(); equal(button.textContent,"Perspectiva");
+      change("eco"); assert(button.hidden);
+      change("classic"); assert(root.querySelector(".fd-hud").hidden);
+      equal(root.querySelector(".reading").textContent, "81");
+      render({speed:92, alt:450});
+      change("ultra"); equal(root.querySelector(".fd-speed strong").textContent,"92");
+      assert(!root.querySelector(".fd-hud").hidden);
+    });
+  });
+  await test("WebGL unavailable: 2D fallback draws once, releases observers and cancels pending work", async () => {
+    const { createHologram } = await import("/assets/mfd/holo-renderer.js");
+    let callback, visible, removed = 0, cancelled, fill = 0, queued = 0, mode;
+    const win = {
+      requestAnimationFrame(fn) { callback = fn; return ++queued; },
+      cancelAnimationFrame(id) { cancelled = id; },
+      removeEventListener() {},
+      ResizeObserver: class { observe() {} disconnect() { removed++; } },
+      IntersectionObserver: class { constructor(fn) { visible = fn; } observe() {} disconnect() { removed++; } },
+    };
+    const doc = { defaultView: win, addEventListener() {}, removeEventListener() { removed++; },
+      createElement() { return { getContext: () => null }; } };
+    const canvas = { ownerDocument: doc, clientWidth: 190, getContext: () => ({
+      canvas, clearRect() {}, save() {}, translate() {}, scale() {}, beginPath() {}, lineTo() {},
+      closePath() {}, fill() { fill++; }, stroke() {}, restore() {},
+    }) };
+    const scene = createHologram(canvas, [{points:[[0,0,0],[1,0,1],[-1,0,1]],shade:.5}], m => { mode = m; });
+    scene.configure("balanced", false); equal(queued, 0);
+    visible([{isIntersecting:true}]); callback(1000);
+    equal([mode,fill,queued],["2D",1,1]);
+    scene.configure("eco",false); scene.dispose();
+    equal([cancelled,removed],[2,3]);
+    callback(1500); equal(fill,1);
+  });
   await test("Hull B: radar never covers speed and recovers on the next valid sample", () => {
     instrumentCard("telemetry-flight", (root, render) => {
+      const quality = root.querySelector(".fd-quality");
+      quality.value = "classic"; quality.dispatchEvent(new Event("change"));
       const radar = root.querySelector('text[x="-112"][y="5"]');
       const unit = root.querySelector('text[x="-112"][y="21"]');
       for (const invalid of [null, -1, 10000001, 3.4028234663852886e38, Infinity, NaN]) {
@@ -156,8 +429,8 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
       }
     });
   });
-  await test("all six instruments isolate bad data without false low shields or an invalid chart", () => {
-    equal(instruments.length, 6);
+  await test("all nine instruments isolate bad data without false low shields or an invalid chart", () => {
+    equal(instruments.length, 9);
     for (const { kind } of instruments) instrumentCard(kind, (root, render) => {
       const bad = 3.4028234663852886e38;
       render({ hz: bad, eta: bad, distance: bad, boost: -1, qt: 101, shields: bad, faces: [null, 0],
@@ -172,6 +445,64 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
       if (kind === "telemetry-diagnostics") equal(root.querySelector("polyline").getAttribute("points"), "");
       if (kind === "telemetry-engineering") assert(root.textContent.includes("OFF"));
     });
+  });
+  await test("PFD separates measured and calculated fields and clears stale readings", () => {
+    instrumentCard("telemetry-pfd", (root, render) => {
+      const measured = { speedMps: 0, radarM: 12345, altitudeM: -10, headingDeg: 359, gForce: 0, verticalMps: -2 };
+      render({ measured, calculated: { speedChangeMps2: -4, headingRateDegS: 2 } });
+      equal([...root.querySelectorAll("dd")].map(el => el.textContent),
+        ["0 m/s", "-10 m", "-2 m/s", "12,3 km", "0 G", "—", "-4 m/s²", "+2 °/s"]);
+      const strip = root.querySelector(".pfd-strip");
+      assert(strip.textContent.includes("N") && !strip.hidden);
+      render({ measured: { ...measured, headingDeg: 1, radarM: 3.4e38 } });
+      assert(strip === root.querySelector(".pfd-strip") && strip.style.transform.includes("-1.4%"));
+      equal(root.querySelectorAll(".pfd-readings dd")[1].textContent, "—");
+      for (const width of [206, 240, 340, 660]) {
+        root.style.width = width + "px";
+        render({ measured: { ...measured, speedMps: 1e9, altitudeM: 1e15, radarM: 1e7, verticalMps: -1e9 } });
+        assert(root.scrollWidth <= root.clientWidth, "PFD overflow " + width);
+        assert([...strip.children].every(tick => tick.offsetHeight <= strip.clientHeight), "wrapped tick " + width);
+      }
+      render(undefined);
+      assert(strip.hidden && [...root.querySelectorAll("dd")].every(e => e.textContent === "—"));
+    });
+  });
+  await test("Flight Systems distinguishes active from enabled and absent from OFF", () => {
+    instrumentCard("telemetry-flight-systems", (root, render) => {
+      render({ measured: { settings: { ifcs_coupled: { enabled: true, active: false },
+        ifcs_cruise_mode: { enabled: false, active: true }, ifcs_esp: { enabled: true } },
+        gear: "DEPLOYED", vtol: "RETRACTING", boostEngaged: false, boostOutput: 0, boostReserves: .83 } });
+      const values = [...root.querySelectorAll("dd")].map(el => el.textContent);
+      equal(values.slice(0, 6), ["Decoupled", "OFF", "ON", "—", "—", "—"]);
+      equal(values.slice(-4), ["0%", "83%", "Extendido", "Replegando"]);
+      assert(!root.querySelector("button,input") && root.scrollWidth <= root.clientWidth);
+      render({ measured: { boostCritical: true, boostReserves: -1, boostOutput: 2 } });
+      assert(root.textContent.includes("Crítico") && [...root.querySelectorAll("progress")].every(el => el.hidden));
+      render(undefined);
+      assert([...root.querySelectorAll("dd")].every(el => el.textContent === "—"));
+    });
+  });
+  await test("flight panels share one opt-in report and expire before legacy instruments", async () => {
+    const f = feed(), a = [], b = [], c = [];
+    f.strip.subscribe("telemetry-pfd", v => a.push(v.data));
+    f.strip.subscribe("telemetry-flight-systems", v => b.push(v.data));
+    f.strip.subscribe("telemetry-flight", v => c.push(v.data));
+    f.strip.start();
+    equal(f.requests.length, 1);
+    equal(f.requests[0].kinds, ["telemetry-flight"]);
+    assert(f.requests[0].flight);
+    const response = { ...live, flight: { measured: { speedMps: 0 } }, instruments: { "telemetry-flight": { speed: 0 } } };
+    f.advance(90); f.requests[0].resolve(response); await Promise.resolve();
+    equal(a.at(-1), response.flight); equal(a, b);
+    f.fire(500); f.fire(900);
+    assert(!a.at(-1) && !b.at(-1) && c.at(-1).speed === 0);
+    f.advance(1200); f.requests[1].resolve(response); await Promise.resolve();
+    assert(!a.at(-1) && !b.at(-1) && c.at(-1).speed === 0);
+    f.strip.stop(); equal(f.timers.size, 0);
+    const urls = [], api = client.createMfdClient({ requestJson: url => urls.push(url) });
+    await api.readTelemetry(null, [], true);
+    await api.readTelemetry(null, ["telemetry-flight"], true);
+    equal(urls, ["/api/mfd/telemetry?flight=1", "/api/mfd/telemetry?instrument=telemetry-flight&flight=1"]);
   });
   await test("one request for repeated instruments, stale readings discarded on every card", async () => {
     const f = feed(), a = [], b = [];
@@ -277,6 +608,23 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
         for (let n = 0; n < 6; n++) await Promise.resolve();
       } };
   }
+  await test("Registry expands by role without overwriting saved screens", () => {
+    const key = "factory-uex103-cockpit-bridge";
+    const data = {profileId: "default", screens: [screen(key)], factoryScreens: [], cockpits: [],
+      shipRegistry: {models: [{id:"uex103",name:"MISC Hull B",role:"cargo"}],
+        layouts: {cargo: [{...screen("base-cockpit-bridge"), name:"Base // Puente"}]}}};
+    const result = mfd.expandRegistry(data);
+    equal(result.factoryScreens[0].name, "MISC Hull B // Puente");
+    equal(result.cockpits[0].bridgeId, "f-" + key);
+    equal(data.factoryScreens, []);
+  });
+  await test("AUTO follows registry IDs and prefers edited cabins", async () => {
+    const factory = {...cabin("uex103","default","-factory"),factory:true,name:"MISC Hull B"};
+    const f = following([factory, cabin("uex103")]);
+    await f.view.mount(); f.set("followSelect","auto"); await f.detect("uex103");
+    equal(f.screenSelect.value,"uex103-cockpit-bridge");
+    assert(f.shipStatus.textContent.includes("HULL B"));
+  });
   await test("AUTO prioritizes a saved Hull C, otherwise follows its factory cockpit", async () => {
     const factory = { ...cabin("hullc", "default", "-factory"), factory: true };
     for (const saved of [false, true]) {
@@ -349,6 +697,54 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
     "telemetry-ship": ship, "telemetry-flight": { gear }, "telemetry-engineering": { alerts },
     "telemetry-pilot": { vitals: { oxygen } },
   } });
+  const approach = (eta, changes = {}) => ({
+    measured: { landed: false, drive: "IDLE", radarM: 42, verticalMps: -6, gear: "DEPLOYED", vtol: "RETRACTED", ...changes },
+    estimated: { terrainSeconds: eta, stopDistanceM: 64 },
+  });
+  await test("Landing Assist: signed gauge, estimates, invalid and expired data", () => {
+    instrumentCard("telemetry-landing", (root, render) => {
+      render(approach(7));
+      equal([...root.querySelectorAll("dd")].map(e => e.textContent), ["42 m", "-6 m/s", "7 s", "64 m", "Extendido", "Replegado"]);
+      const bar = root.querySelector(".landing-track span");
+      equal([bar.style.left, bar.style.width], ["20%", "30%"]);
+      assert(root.textContent.includes("Aviso") && !root.querySelector("button,input"));
+      render(approach(3, { verticalMps: -24 }));
+      assert(root.textContent.includes("Crítico") && bar.style.width === "50%");
+      render(approach(3, { radarM: 3.4e38, verticalMps: 2 }));
+      assert(bar.style.left === "50%" && !root.textContent.includes("Crítico"));
+      render(undefined);
+      assert(root.querySelector(".landing-gauge").hidden && [...root.querySelectorAll("dd")].every(e => e.textContent === "—"));
+    });
+  });
+  await test("descent thresholds, ACK, escalation and no warning on uncertain or inactive flight", () => {
+    const session = warnings.createWarningSession();
+    const update = (eta, changes) => session.update({}, { source: "SC", data: { "telemetry-landing": approach(eta, changes) } });
+    for (const eta of [null, undefined, NaN, -1, 10.1, Infinity]) equal(update(eta).rows, []);
+    for (const measured of [{ landed: true }, { landed: null }, { drive: "TRAVELING" }, { radarM: 0 },
+      { radarM: Infinity }, { verticalMps: -2.9 }, { verticalMps: 1 }]) equal(update(4, measured).rows, []);
+    equal(update(10, { verticalMps: -3 }).rows[0].level, 1);
+    session.acknowledge();
+    assert(update(6).rows[0].ack);
+    const critical = update(5);
+    assert(critical.tone && !critical.rows[0].ack && critical.rows[0].level === 0);
+    equal(update(0).rows[0].id, "descent");
+    update(null); equal(session.history[0].event, "Sin lectura");
+    update(7); update(null, { landed: true }); equal(session.history[0].event, "Fin");
+  });
+  await test("MASTER WARNING alone requests flight; expiry preserves other alerts and ACK", async () => {
+    const f = feed(), session = warnings.createWarningSession();
+    let result;
+    f.strip.subscribe("master-warning", sample => { result = session.update({}, sample); });
+    f.strip.start();
+    assert(f.requests.length === 1 && f.requests[0].flight);
+    f.requests[0].resolve({ ...live, instruments: warningSample({ shields: 10 }).data, flight: approach(6) });
+    await Promise.resolve();
+    equal(result.rows.map(r => r.id), ["shields", "descent"]);
+    session.acknowledge(); f.fire(990);
+    equal(result.rows.map(r => [r.id, r.ack]), [["shields", true]]);
+    equal(session.history[0].event, "Sin lectura");
+    f.strip.stop();
+  });
   await test("warning and individual instruments share one deduplicated sample", async () => {
     const f = feed(), received = [];
     f.strip.subscribe("master-warning", value => received.push(value));

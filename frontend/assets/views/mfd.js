@@ -1,6 +1,25 @@
 // Navigation view. Catalogue and widget host injected; no execution or timers.
 import { createCockpitFollow } from "./cockpit-follow.js";
 
+export function expandRegistry(result) {
+  const registry = result.shipRegistry;
+  if (!registry) return result;
+  const factoryScreens = [...result.factoryScreens], cockpits = [...result.cockpits];
+  const occupied = new Set([...result.screens, ...factoryScreens].map(s => s.id));
+  for (const { id, name, role } of registry.models) {
+    const screenIds = [];
+    for (const base of registry.layouts[role]) {
+      let key = base.id.replace(/^base-/, "factory-" + id + "-");
+      while (occupied.has(key)) key = "f-" + key;
+      occupied.add(key); screenIds.push(key);
+      factoryScreens.push({ ...base, id: key, name: name + base.name.slice(4) });
+    }
+    cockpits.push({ shipId: id, name, factory: true, profileId: result.profileId,
+      bridgeId: screenIds[0], screenIds });
+  }
+  return { ...result, shipRegistry: null, factoryScreens, cockpits };
+}
+
 export function createMfdView({ root, profileSelect, screenSelect, heading, profileName, navigation, getProfiles, getDefaultProfile,
   loadScreens, layoutSelect, layoutStatus, status, description, workspace, retry, chooseLayout,
   getViewport = () => ({ width: 1, height: 1 }), subscribeResize = () => {}, onError, document, widgetHost,
@@ -30,7 +49,7 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
   let mounted = false, generation = 0, screens = [], selectedProfile = null;
   let displayedScreen = null;
   const follow = createCockpitFollow({
-    navigation, followSelect, shipStatus, telemetry, loadScreens,
+    navigation, followSelect, shipStatus, telemetry, loadScreens: async id => expandRegistry(await loadScreens(id)),
     current: () => ({ profileId: selectedProfile, screenId: displayedScreen }),
     blocked: () => !mounted || designer?.editing || document.hidden || widgetHost?.busyForNavigation,
     activate(target, result) {
@@ -109,7 +128,7 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
     if (description) description.textContent = "";
     layout();
     try {
-      const result = await loadScreens(profile);
+      const result = expandRegistry(await loadScreens(profile));
       if (!mounted || current !== generation) return;
       if (result.profileId !== profile || !Array.isArray(result.screens)) throw new Error("Catálogo MFD incompatible.");
       catalogue(result);

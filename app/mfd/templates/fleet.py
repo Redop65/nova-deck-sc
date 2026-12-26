@@ -28,6 +28,8 @@ def _vulture():
 
 def _prospector():
     return [
+        {"id": "mining-run", "kind": "mining-computer", "version": 1,
+         "config": {"title": "Mining Computer"}, "visual": {"accent": "amber", "presentation": "standard"}},
         checklist("survey", "Inspección del depósito", [
             ("scan", "Examinar composición y resistencia"),
             ("laser", "Revisar cabezal y módulos"),

@@ -34,22 +34,32 @@ def inside(path, directory):
 def _instrument_demo(application, directory):
     """Seed only the temporary preview, never a normal application profile."""
     from app.mfd.models import LAYOUTS
-    from app.mfd.widgets import INSTRUMENTS
+    from app.mfd.widgets import FLIGHT_INSTRUMENTS, INSTRUMENTS
     from app.persistence import atomic_json_write
 
     service = application.state.mfd
     document = service.read("mfd")[0]
     profile = next(p for p in document["profiles"] if p["id"] == "default")
-    widgets = [{"id": kind, "kind": kind, "version": 1, "config": {"title": name}}
-               for kind, (name, _, _) in INSTRUMENTS.items()]
-    layouts = {}
-    for variant in LAYOUTS:
-        across = 1 if variant == "phone-portrait" else 3 if variant == "desktop" else 2
-        layouts[variant] = {"columns": 4 * across, "rows": 7 * (len(widgets) // across),
-                            "items": [{"widgetId": w["id"], "x": 4 * (i % across), "y": 7 * (i // across),
-                                       "width": 4, "height": 7} for i, w in enumerate(widgets)]}
-    profile["screens"].insert(0, {"id": "instruments", "name": "Instrumentos 7B",
-                                  "widgets": widgets, "layouts": layouts})
+    for index, (screen_id, title, types) in enumerate([
+        ("instruments", "Instrumentos 7B", INSTRUMENTS),
+        ("flight-instruments", "PFD // Flight Systems", {k: v for k, v in FLIGHT_INSTRUMENTS.items()
+                                                       if k != "telemetry-landing"}),
+        ("landing", "Landing Assist // MASTER WARNING", {
+            "telemetry-landing": FLIGHT_INSTRUMENTS["telemetry-landing"],
+            "master-warning": ("MASTER WARNING", "", ""),
+        }),
+    ]):
+        widgets = [{"id": kind, "kind": kind, "version": 1, "config": {"title": name}}
+                   for kind, (name, _, _) in types.items()]
+        layouts = {}
+        for variant in LAYOUTS:
+            across = min(len(widgets), 1 if variant == "phone-portrait" else 3 if variant == "desktop" else 2)
+            rows = (len(widgets) + across - 1) // across
+            layouts[variant] = {"columns": 4 * across, "rows": 7 * rows,
+                                "items": [{"widgetId": w["id"], "x": 4 * (i % across), "y": 7 * (i // across),
+                                           "width": 4, "height": 7} for i, w in enumerate(widgets)]}
+        profile["screens"].insert(index, {"id": screen_id, "name": title,
+                                           "widgets": widgets, "layouts": layouts})
     profile["initialScreenId"] = "instruments"
     atomic_json_write(directory / "mfd.json", service.validate("mfd", document))
 
@@ -199,23 +209,28 @@ def preview_options(argv=None):
     parser.add_argument("--choose-cockpit", action="store_true", help="Elegir nave y fuente en la consola del PC")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--telemetry-demo", action="store_true", help="Datos ficticios de 7B")
+    source.add_argument("--demo-quantum", action="store_true", help="DEMO de salto Quantum con datos ficticios")
     source.add_argument("--telemetry-live", action="store_true", help="Lector local del juego en solo lectura")
     parser.add_argument("--telemetry-lan", action="store_true", help="Compartir lecturas LIVE filtradas con la LAN privada")
     args = parser.parse_args(argv)
     if args.choose_cockpit:
-        if args.cockpit or args.telemetry_demo or args.telemetry_live or args.telemetry_lan or args.host != "127.0.0.1":
+        if args.cockpit or args.telemetry_demo or args.demo_quantum or args.telemetry_live or args.telemetry_lan or args.host != "127.0.0.1":
             parser.error("El menú de cabinas no admite opciones de nave, fuente ni red.")
         args.cockpit = _choose("Selecciona la cabina temporal:", ships)
         mode = _choose("Fuente de instrumentos:", [
             ("demo", "DEMO · Datos simulados"),
             ("live", "LIVE · Juego local, solo lectura"),
+            ("quantum", "DEMO Quantum · Salto simulado"),
         ])
         args.telemetry_demo, args.telemetry_live = mode == "demo", mode == "live"
+        args.demo_quantum = mode == "quantum"
         args.host = _choose("Acceso al panel temporal:", [
             ("127.0.0.1", "Solo este PC"),
             ("0.0.0.0", "PC y red privada de confianza · Sin login, comparte lecturas y editor"),
         ])
         args.telemetry_lan = args.telemetry_live and args.host == "0.0.0.0"
+    if args.demo_quantum:
+        args.telemetry_demo = True
     if args.telemetry_lan and not (args.telemetry_live and args.host == "0.0.0.0"):
         parser.error("--telemetry-lan requiere --telemetry-live y --host 0.0.0.0")
     return args
@@ -230,7 +245,8 @@ def preview_reader(args):
         if not key:
             raise SystemExit("Sin frase de telemetría. Inicia LIVE desde una consola interactiva del PC.")
         return TelemetryService("live", passphrase=key)
-    return TelemetryService("demo" if args.telemetry_demo else "off")
+    return TelemetryService("demo" if args.telemetry_demo else "off",
+                            demo_scene="quantum" if args.demo_quantum else "vuelo")
 
 
 def main():
@@ -245,7 +261,9 @@ def main():
             import uvicorn
             application.state.telemetry = reader
             application.state.telemetry_lan = args.telemetry_lan or (args.telemetry_demo and args.host == "0.0.0.0")
-            if args.telemetry_demo:
+            if args.demo_quantum:
+                print("MFD DEMO Quantum: salto simulado de 3 minutos en bucle. Sin conexión al juego.", flush=True)
+            elif args.telemetry_demo:
                 print("MFD DEMO: solo datos ficticios de 7B.", flush=True)
             if args.cockpit == "all":
                 print("MFD > Default > SHIP TRACKING > AUTO. Solo se cambia de cabina con lecturas compatibles.")

@@ -39,9 +39,10 @@ def snapshot(app):
 def test_explicit_registry_and_duplicate_registration():
     registry = create_widget_registry()
     assert [item["kind"] for item in registry.catalogue()] == [
-        "action-group", "operations-checklist", "manual-data-display",
+        "action-group", "operations-checklist", "manual-data-display", "mining-computer",
+        "salvage-computer", "cargo-computer", "route-planner",
         "telemetry-flight", "telemetry-ship", "telemetry-engineering", "telemetry-quantum",
-        "telemetry-pilot", "telemetry-diagnostics", "master-warning"]
+        "telemetry-pilot", "telemetry-diagnostics", "telemetry-pfd", "telemetry-flight-systems", "telemetry-landing", "master-warning"]
     for descriptor in registry.catalogue():
         assert descriptor["version"] == 1 and descriptor["capabilities"]
         assert min(descriptor["minimum"].values()) > 0

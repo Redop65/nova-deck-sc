@@ -8,7 +8,8 @@ from uuid import uuid4
 from pydantic import Field
 
 from app.mfd.models import Count, DocumentError, LAYOUTS, Profile, StrictModel, validate_document
-from app.mfd.widgets import INSTRUMENTS, validate_value
+from app.mfd.widgets import FLIGHT_INSTRUMENTS, INSTRUMENTS, validate_value
+from app.mfd.logistics import LOGISTICS
 from app.persistence import RevisionConflict, json_bytes
 
 
@@ -47,16 +48,21 @@ class DesignerService:
 
     def service_type_catalogue(self):
         descriptions = {
+            "salvage-computer": ("Salvage Computer", "◩", "RMC, materiales, capacidad y reparto por tripulante."),
+            "cargo-computer": ("Cargo & Trading", "▦", "Manifiesto, inversión, ventas y margen."),
+            "route-planner": ("Trade Route Planner", "⇄", "Escalas comerciales y planificación de beneficios."),
             "action-group": ("Action Group", "◇", "Acciones DECK existentes; no telemetría."),
             "operations-checklist": ("Operations Checklist", "☑", "Procedimientos y confirmaciones manuales."),
             "manual-data-display": ("Manual Data Display", "#", "Valores introducidos por el operador."),
+            "mining-computer": ("Mining Computer", "⬢", "Prospección, bodega y estimación de refinado por mineral."),
             **INSTRUMENTS,
+            **FLIGHT_INSTRUMENTS,
             "master-warning": ("MASTER WARNING", "⚠", "Alertas por prioridad, reconocimiento e historial local."),
         }
         return [{**item, "name": descriptions.get(item["kind"], (item["kind"], "◇", "Widget registrado en código."))[0],
                  "icon": descriptions.get(item["kind"], (item["kind"], "◇", "Widget registrado en código."))[1],
                  "description": descriptions.get(item["kind"], (item["kind"], "◇", "Widget registrado en código."))[2],
-                 "recommended": {"width": max(4, item["minimum"]["columns"]),
+                 "recommended": {"width": 8 if item["kind"] in {"mining-computer", *LOGISTICS} else max(4, item["minimum"]["columns"]),
                                  "height": 7 if item["dataSource"] == "telemetry" else max(4, item["minimum"]["rows"])}}
                 for item in self.runtime.registry.catalogue()]
 
@@ -134,9 +140,9 @@ class DesignerService:
                         old_values = record["value"]
                         replacement["value"] = {step: old_values.get(step, False) for step in ids}
                         if set(old_values) - set(ids): reason = "Pasos eliminados; se archiva el progreso original"
-                elif descriptor.kind == "manual-data-display" and record["kind"] == "value":
+                elif descriptor.kind in {"manual-data-display", "mining-computer", *LOGISTICS} and record["kind"] == "value":
                     try:
-                        if (record["units"] or "") != normalized["unit"]: raise DocumentError("Unidad modificada")
+                        if (record["units"] or "") != normalized.get("unit", ""): raise DocumentError("Unidad modificada")
                         if record["source"] != "unavailable": validate_value(descriptor.kind, normalized, record["value"])
                     except DocumentError:
                         reason, replacement = "Unidad o restricciones incompatibles; no se convierte el valor", None

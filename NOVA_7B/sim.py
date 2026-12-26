@@ -100,6 +100,13 @@ class Simulation:
     async def stream(self,ctx):
         while True:
             f=frame(self.index-self.start,self.scene)
+            # Demo stream only. Keep the base frame useful for missing-field tests.
+            if f.vehicle.state.HasField("flight"):
+                for key in ("coupled", "esp", "gravity_compensation", "g_safe", "cruise_mode",
+                            "speed_limiter", "proximity_assist", "proximity_assist_landing", "stability"):
+                    setting = getattr(f.vehicle.state.flight.settings, "ifcs_" + key)
+                    setting.enabled = self.scene != "quantum"
+                    setting.active = self.scene != "quantum" and key != "cruise_mode"
             f.header.sequence=self.index
             self.index+=1
             yield f

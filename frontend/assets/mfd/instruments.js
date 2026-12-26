@@ -1,5 +1,8 @@
 import { compass, shields, frequency } from "./instrument-graphics.js";
-import { drive } from "./telemetry.js";
+import { pfd, flightSystems, landing } from "./flight-panels.js";
+import { flightDisplay } from "./flight-display.js";
+import { shipDisplay } from "./ship-display.js";
+import { quantum } from "./quantum-display.js";
 
 const format = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
 const number = (value, unit = "") => Number.isFinite(value) && Math.abs(value) <= 1e15 ? format.format(value) + unit : "—";
@@ -17,14 +20,8 @@ const alarm = new Map(Object.entries({
   NOMINAL: "OK", OFF: "OFF",
 }));
 
-function duration(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0 || seconds > 1e9) return "—";
-  const n = Math.ceil(seconds);
-  return [Math.floor(n / 3600), Math.floor(n % 3600 / 60), n % 60].map(v => String(v).padStart(2, "0")).join(":");
-}
-
 // Each row binds only a fixed field or a formatter defined here, never a JSON expression.
-function createPanel(root, ui) {
+function createPanel(root, ui, remember) {
   const updates = [];
   function grid(rows, style = "") {
     const group = ui.node("dl", "instrument-grid " + style);
@@ -41,27 +38,38 @@ function createPanel(root, ui) {
         const invalidBar = bar && (!Number.isFinite(raw) || raw < 0 || raw > 100);
         const text = invalidBar ? "—" : typeof raw === "string" && !unit ? raw : number(raw, unit);
         if (value.textContent !== text) value.textContent = text;
-        if (style === "alarms") cell.dataset.level = text;
+        if (style === "alarms" || style.includes("systems-")) cell.dataset.level = text;
         if (bar) { bar.hidden = invalidBar; if (!bar.hidden) bar.value = raw; }
       });
     }
     root.append(group);
   }
   function graphic(draw) { updates.push(draw(root, number)); }
-  return { grid, graphic, render(data) { for (const update of updates) update(data); } };
+  return { grid, graphic, ui, remember, render(data, context) { for (const update of updates) update(data, context); } };
 }
 
-function flight({ graphic, grid }) {
-  graphic(compass);
+function flight({ graphic, grid, ui, remember }) {
+  let display;
+  graphic((root, format) => {
+    display = flightDisplay(root, ui, format, compass, remember);
+    return display.render;
+  });
   grid([["Altitud", "alt", " m"], ["Fuerza", "g", " G"], ["Pico", "gmax", " G"],
-    ["Tren", d => word(d.gear)], ["VTOL", d => word(d.vtol)], ["Luces", d => on(d.lights)]]);
-  grid([["Reserva de boost", "boost", "%"]]);
+    ["Tren", d => word(d.gear)], ["VTOL", d => word(d.vtol)], ["Luces", d => on(d.lights)]], "fd-systems");
+  grid([["Reserva de boost", "boost", "%"]], "fd-boost");
+  return display;
 }
 
-function ship({ graphic, grid }) {
-  graphic(shields);
-  grid([["Integridad", "health", "%"], ["Escudos", "shields", "%"], ["Hidrógeno", "h2", "%"], ["Quantum", "qt", "%"]], "pairs");
+function ship({ graphic, grid, ui, remember }) {
+  let display;
+  graphic((root, format) => {
+    display = shipDisplay(root, ui, format, shields, remember);
+    return display.render;
+  });
+  grid([["Integridad", "health", "%"], ["Escudos", "shields", "%"]], "pairs sh-totals");
+  grid([["Hidrógeno", "h2", "%"], ["Quantum", "qt", "%"]], "pairs");
   grid([["Puertas", d => word(d.doors)], ["Seguro", d => word(d.locks)], ["Modo", d => word(d.master)]]);
+  return display;
 }
 
 function engineering({ grid }) {
@@ -72,15 +80,6 @@ function engineering({ grid }) {
     qdrv: "Quantum", radr: "Radar", prox: "Proximidad", hit: "Impacto", misl: "Misil" };
   grid(Object.entries(systems).map(([key, name]) => [name, d => on(d.power?.[key])]), "power");
   grid(Object.entries(indicators).map(([key, name]) => [name, d => alarm.get(d.alerts?.[key]) || "—"]), "alarms");
-}
-
-function quantum({ grid }) {
-  grid([["Destino", d => d.destination || "—"]], "hero");
-  grid([["Ubicación", place]]);
-  grid([["Motor", d => drive.get(d.drive) || "—"], ["Tiempo restante", d => duration(d.eta)],
-    ["Distancia", d => Number.isFinite(d.distance) && d.distance >= 0 && d.distance <= 1e15 ? d.distance / 1000 : null, " km"], ["Combustible", "qt", "%"]], "pairs");
-  grid([["Avance calculado desde la primera lectura", "progress", "%"]]);
-  grid([["Carga", "spool", "%"], ["Calibración", "calibration", "%"]], "pairs");
 }
 
 function pilot({ grid }) {
@@ -101,7 +100,7 @@ function diagnostics({ graphic, grid }) {
   grid([["Muestras", "total"], ["Acciones declaradas", "count"]], "lines");
 }
 
-const panels = { flight, ship, engineering, quantum, pilot, diagnostics };
+const panels = { flight, ship, engineering, quantum, pilot, diagnostics, pfd, "flight-systems": flightSystems, landing };
 export const instruments = Object.entries(panels).map(([name, build]) => ({
   kind: "telemetry-" + name, version: 1, dataSource: "telemetry", capabilities: ["read-telemetry"],
   minimum: { columns: 3, rows: 4, width: 240, height: 280 },
@@ -110,23 +109,28 @@ export const instruments = Object.entries(panels).map(([name, build]) => ({
         (config.description !== undefined && (typeof config.description !== "string" || config.description.length > 500)) ||
         Object.keys(config).some(k => !["title", "description"].includes(k))) throw Error("Configuración de instrumento inválida.");
   },
-  mount({ root, widget, ui, alive, subscribeTelemetry }) {
+  mount({ root, widget, ui, alive, subscribeTelemetry, preview = false }) {
     root.dataset.instrument = name;
     ui.header(widget.config.title, widget.config.description);
     const status = ui.node("p", "instrument-source", "Sin telemetría");
     const body = ui.node("div", "instrument-body");
     root.append(status, body);
-    const panel = createPanel(body, ui);
-    build(panel);
+    const panel = createPanel(body, ui, !preview);
+    const display = build(panel);
     panel.render({});
-    const dispose = subscribeTelemetry?.(widget.kind, ({ source, label, data }) => {
+    const dispose = subscribeTelemetry?.(widget.kind, ({ source, label, data, shipId }) => {
       if (!alive()) return;
       const origin = { PREVIEW: "VISTA PREVIA", DEMO: "DEMO · SIMULADO", SC: "JUEGO" }[source];
       root.dataset.source = source;
       const message = [origin, data ? label : label === "Conectado" ? "Sin lecturas" : label].filter(Boolean).join(" · ");
       if (status.textContent !== message) status.textContent = message;
-      panel.render(data || {});
+      panel.render(data || {}, { source, shipId });
     });
-    return { dispose };
+    // Same request loop as the other widgets. The approach report expires at
+    // one second, independently of the original three-second dial readings.
+    const unsubscribe = display?.approach && subscribeTelemetry?.("telemetry-landing", ({ data }) => {
+      if (alive()) display.approach(data);
+    });
+    return { dispose() { dispose?.(); unsubscribe?.(); display?.dispose(); } };
   },
 }));

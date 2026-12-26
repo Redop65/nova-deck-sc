@@ -19,3 +19,4 @@ config/backups/
 dist/
 config/.update-check
 config/.offline
+config/market-cache/

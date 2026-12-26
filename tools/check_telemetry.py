@@ -18,14 +18,15 @@ async def check(app):
         first = None
         async with asyncio.timeout(10):
             while True:
-                sample = service.snapshot()
+                sample = service.snapshot(flight=True)
                 if sample["status"] in {"ERROR", "UNAVAILABLE", "SCHEMA", "AUTH"}:
                     raise RuntimeError(f"Demo no disponible: {sample['status']}")
                 if sample["source"] == "DEMO" and sample["status"] == "LIVE":
                     seq = int(sample["data"]["seq"])
                     if first is None:
                         first = seq
-                    elif seq > first and sample["count"] == 6:
+                    elif (seq > first and sample["count"] == 6 and "flight" in sample
+                          and sample["flight"].calculated["speedChangeMps2"] is not None):
                         break
                 await asyncio.sleep(.05)
         if sample["attempts"] != 1 or not sample["receivedAt"] or "speed" not in sample["data"]:
@@ -33,7 +34,7 @@ async def check(app):
     final = service.snapshot()
     if final["status"] != "STOPPED" or final["data"]:
         raise RuntimeError("El servicio no cerró correctamente.")
-    print(f"OK - DEMO - secuencias {first} -> {seq} - una conexión local - lector detenido")
+    print(f"OK - DEMO - secuencias {first} -> {seq} - cálculo de vuelo - una conexión local - lector detenido")
 
 
 if __name__ == "__main__":

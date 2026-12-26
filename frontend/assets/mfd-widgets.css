@@ -124,3 +124,330 @@
   .instrument-grid dt { font-size: 12px; }
   .instrument-grid.alarms > div { flex-basis: 19%; }
 }
+
+/* 7C.8B · Flight computer. The scale is clipped independently of the readouts. */
+.pfd-course {
+  position: relative; overflow: hidden; text-align: center; color: var(--cyan);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--cyan) 7%, transparent), transparent);
+  border-bottom: 1px solid var(--line); font: 11px/1.3 var(--font-display);
+}
+.pfd-caption { position: absolute; top: 7px; left: 5px; font-size: 10px; letter-spacing: .09em; color: var(--text); }
+.pfd-heading { display: block; margin: 0 auto 10px; font: 500 calc(var(--inst-size) * 1.45)/1.4 var(--font-display); }
+.pfd-course::after {
+  content: ""; position: absolute; left: 50%; bottom: 27px; transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: #e9bc75;
+}
+.pfd-strip { position: relative; height: 30px; font: 11px/14px var(--font-display, monospace); transition: transform .2s linear; }
+.pfd-strip[hidden] { display: block; visibility: hidden; }
+.pfd-strip span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; color: var(--text); }
+.pfd-strip span::before { content: ""; display: block; height: 8px; width: 1px; margin: 0 auto 4px; background: var(--cyan); }
+.pfd-strip .cardinal { color: var(--cyan); font-weight: bold; }
+.pfd-scale { mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent); }
+.pfd-primary > div { border-left: 2px solid var(--cyan); }
+.pfd-trends, .systems-gear { border-top: 1px solid var(--cyan); }
+.pfd-trends dd, .systems-assist [data-level="ON"] dd { color: var(--cyan); }
+.systems-mode [data-level="Crítico"] dd { color: var(--state-error); }
+.instrument-grid.systems-assist > div { flex-basis: 24%; }
+.systems-assist dd::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px;
+  border: 1px solid currentColor; vertical-align: .1em;
+}
+.systems-assist [data-level="ON"] dd::before { background: currentColor; }
+.systems-assist [data-level="—"] dd::before { visibility: hidden; }
+.systems-assist [data-level="OFF"] dd { opacity: .8; }
+@container (max-width: 395px) {
+  .instrument-grid.systems-assist > div { flex-basis: 48%; display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+  .systems-assist dd { flex-shrink: 0; font-size: 12px; }
+  .instrument-grid.hero:is(.pfd-primary, .systems-mode) dd { font-size: var(--inst-size); }
+}
+@container (max-width: 260px) {
+  .instrument-grid.systems-assist > div { display: block; }
+  .pfd-caption { font-size: 9px; }
+  .pfd-strip { font-size: 10px; }
+  .instrument-grid.hero.systems-mode dd { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .pfd-strip { transition: none; } }
+
+/* Landing Assist: the signed scale saturates at ±10 m/s, not the numeric reading. */
+.instrument-body[data-approach] { --approach: var(--cyan); }
+.instrument-body[data-approach="1"] { --approach: #e9bc75; }
+.instrument-body[data-approach="0"] { --approach: var(--state-error, #ff8383); }
+.landing-status {
+  padding: 8px 10px; border-left: 3px solid currentColor; color: var(--approach);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  text-transform: uppercase; letter-spacing: .07em; font: 600 var(--inst-size)/1.4 var(--font-display);
+}
+.landing-gauge {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center;
+  color: var(--text); font-size: 11px; padding: 8px 0;
+}
+.landing-gauge[hidden] { visibility: hidden; display: grid; }
+.landing-track { position: relative; height: 14px; background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 5%); }
+.landing-track::after { content: ""; position: absolute; inset: -4px auto -4px 50%; width: 2px; background: var(--text); }
+.landing-track span { position: absolute; top: 3px; height: 8px; background: var(--approach); }
+.landing-estimates dd { color: var(--approach); }
+
+/* Flight Display · isolated inside the existing Vuelo card. */
+.fd-toolbar, .fd-readouts, .fd-readouts > div {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.fd-toolbar { color: var(--cyan); font: 600 10px/1.2 var(--font-ui, system-ui); letter-spacing: .09em; }
+.fd-toolbar :is(button, select) {
+  min-height: 40px; min-width: 0; max-width: 100%; padding: 5px 9px;
+  font: 500 12px/1.3 var(--font-ui, system-ui); color: var(--text); background: var(--theme-surface);
+  border: 1px solid var(--line); cursor: pointer; touch-action: manipulation;
+}
+.fd-toolbar :is(button, select):is(:focus-visible, :hover) { outline: 1px solid var(--cyan); }
+.fd-toolbar button { margin-left: auto; color: var(--cyan); }
+.fd-toolbar [hidden], .fd-hud[hidden], .fd-classic[hidden] { display: none; }
+.fd-hud {
+  --fd-ink: color-mix(in srgb, var(--cyan) 76%, white);
+  --fd-grid: color-mix(in srgb, var(--cyan) 6%, transparent);
+  background: radial-gradient(ellipse at 50% 46%, #0a2838, #06101b 69%);
+  border-block: 1px solid var(--line); color: #dbeff6;
+  font-family: var(--font-display, system-ui); min-width: 0;
+}
+.fd-hud .pfd-course { padding-top: 3px; color: var(--fd-ink); }
+.fd-frame {
+  position: relative; display: grid; grid-template-columns: 23% minmax(0, 1fr) 23%; align-items: stretch;
+  background: linear-gradient(var(--fd-grid) 1px, transparent 1px), linear-gradient(90deg, var(--fd-grid) 1px, transparent 1px);
+  background-size: 18px 18px; max-width: 600px; margin: auto; padding-block: 5px;
+}
+.fd-tape, .fd-core { display: grid; min-width: 0; align-items: center; text-align: center; }
+.fd-tape { grid-template-rows: 19px 1fr 19px; color: var(--fd-ink); }
+.fd-tape b, .fd-readouts span { font: 600 10px/1.4 var(--font-ui, system-ui); letter-spacing: .1em; }
+.fd-tape small { font-size: 11px; }
+.fd-slot { overflow: hidden; position: relative; min-height: 114px; height: 100%; }
+.fd-window {
+  position: absolute; inset: 0;
+  mask-image: linear-gradient(transparent, black 9%, black calc(50% - 32px), transparent calc(50% - 19px),
+    transparent calc(50% + 19px), black calc(50% + 32px), black 91%, transparent);
+}
+.fd-ticks {
+  position: absolute; inset: 0; transition: transform .21s linear;
+  font: 11px/1.1 var(--font-ui, system-ui); color: #a0bcc8;
+}
+.fd-ticks span { position: absolute; left: 0; right: 0; transform: translateY(-50%); }
+.fd-ticks span::after { content: ""; position: absolute; width: 10%; height: 1px; top: 50%; background: var(--cyan); }
+.fd-speed .fd-ticks span::after { right: 0; }
+.fd-alt .fd-ticks span::after { left: 0; }
+.fd-slot strong {
+  position: absolute; inset: 50% 0 auto; transform: translateY(-50%); padding: 5px 0;
+  border-block: 1px solid var(--cyan); background: #102f3d; color: #f2fcff;
+  font-size: 17px; font-size: clamp(13px, 5.2cqi, 25px); font-weight: 600; line-height: 1.2;
+}
+.fd-slot strong[data-long="true"] { font-size: 12px; font-size: clamp(10px, 3.5cqi, 18px); }
+.fd-speed strong { border-right: 3px solid var(--cyan); }
+.fd-alt strong { border-left: 3px solid var(--cyan); }
+.fd-core { position: relative; padding-inline: 3%; align-content: center; }
+.fd-stage { position: relative; width: 100%; aspect-ratio: 1; }
+.fd-stage::before, .fd-ring {
+  content: ""; position: absolute; border-radius: 50%; inset: 1%; pointer-events: none;
+}
+.fd-stage::before {
+  border: 1px solid var(--line);
+  background: repeating-conic-gradient(from -.5deg, var(--cyan) 0 1deg, transparent 1deg 10deg);
+  mask-image: radial-gradient(circle closest-side, transparent 91%, black 92%);
+}
+.fd-ring {
+  inset: 8%; background: conic-gradient(from 220deg, var(--fd-ink) var(--sweep), #245064 var(--sweep) 280deg, transparent 280deg);
+  mask-image: radial-gradient(circle closest-side, transparent 95%, black 96%);
+}
+.fd-hull { position: absolute; width: 88%; height: 88%; top: 6%; left: 6%; filter: drop-shadow(0 0 5px #43dbff54); }
+.fd-g { margin-top: -8%; color: var(--fd-ink); font-size: clamp(12px, 4cqi, 18px); }
+.fd-readouts { border-top: 1px solid var(--line); gap: 1px; background: var(--line); }
+.fd-readouts > div { flex: 1 0 46%; padding: 7px 8px; background: #0a1924; min-width: 0; box-sizing: border-box; }
+.fd-readouts span { color: #a0bcc8; }
+.fd-readouts strong { color: var(--fd-ink); font: 600 14px/1.35 var(--font-ui, system-ui); }
+.fd-approach {
+  color: var(--fd-ink); padding: 6px 8px; letter-spacing: .055em; text-transform: uppercase;
+  border-left: 2px solid currentColor; font: 600 11px/1.4 var(--font-ui, system-ui);
+}
+.fd-approach[data-level="0"] { color: #ff9891; background: #381a24; }
+.fd-approach[data-level="1"] { color: #f2c57b; background: #302719; }
+.instrument-body:not([data-flight-view="classic"]) .fd-systems > div:nth-child(-n+2) { display: none; }
+.instrument-body:not([data-flight-view="classic"]) .fd-systems > div { flex: 1 0 max-content; max-width: 100%; }
+.instrument-body:not([data-flight-view="classic"]) .fd-systems dd { font-size: min(var(--inst-size), 13px); }
+.instrument-body:not([data-flight-view="classic"]) .fd-boost > div {
+  display: grid; align-items: center; gap: 3px 8px; grid-template-columns: 1fr auto;
+}
+.fd-boost progress { grid-column: 1 / -1; }
+@container (max-width: 320px) {
+  .fd-ticks { font-size: 10px; }
+  .fd-readouts > div { flex-direction: column; gap: 1px; padding: 5px 2px; }
+  .fd-readouts strong { font-size: 12px; }
+  .fd-toolbar { font-size: 9px; gap: 3px; }
+  .fd-toolbar :is(button, select) { font-size: 11px; padding-inline: 4px; }
+}
+@container (max-width: 385px) {
+  .instrument-body:not([data-flight-view="classic"]) .fd-systems > div { flex-basis: 48%; }
+}
+@container (max-width: 255px) {
+  .fd-mode { width: 100%; }
+  .fd-toolbar button { margin-left: 0; }
+  .fd-ticks span::after { display: none; }
+}
+@media (pointer: coarse) { .fd-toolbar :is(button, select) { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .fd-ticks { transition: none; } }
+
+/* Ship Holographic Display · the shield surface and mesh share one camera. */
+.sh-hud { --sh-ink: #74e5ee; }
+.sh-stage {
+  display: grid; position: relative; place-items: center; overflow: hidden;
+  background: linear-gradient(var(--fd-grid) 1px, transparent 1px), linear-gradient(90deg, var(--fd-grid) 1px, transparent 1px);
+  background-size: 20px 20px; background-position: center;
+}
+.sh-stage[hidden], .sh-face[hidden] { display: none; }
+.sh-stage::before {
+  content: ""; position: absolute; inset: 5% 0; margin: auto; aspect-ratio: 1;
+  border: 1px dashed #78d4f332; border-radius: 50%;
+  background: repeating-conic-gradient(#83dcf74f 0deg 1deg, transparent 1deg 15deg);
+  mask-image: radial-gradient(circle closest-side, transparent 92%, black 93%);
+}
+.sh-stage::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, #65d3e491 8px, transparent 8px calc(100% - 8px), #65d3e491 0) center / 100% 1px no-repeat;
+}
+.sh-stage[data-pulse="critical"] { --pulse: #ff675e; }
+.sh-stage[data-pulse="low"] { --pulse: #ffb547; }
+@media (prefers-reduced-motion: no-preference) {
+  .sh-stage:is([data-pulse="critical"], [data-pulse="low"])::after { animation: sh-impact 420ms ease-out; }
+}
+@keyframes sh-impact {
+  from { box-shadow: inset 0 0 24px var(--pulse); }
+  to { box-shadow: inset 0 0 0 transparent; }
+}
+.sh-canvas {
+  position: relative; width: min(88%, 260px); height: auto; aspect-ratio: 1;
+  filter: drop-shadow(0 0 4px #46d8ed40);
+}
+.sh-type {
+  position: absolute; top: 7px; left: 8px; font: 600 10px/1.4 var(--font-ui);
+  letter-spacing: .08em; color: #a2c7d6; background: #071725c4;
+}
+.sh-faces { display: flex; flex-wrap: wrap; gap: 1px; background: var(--line); }
+.sh-face {
+  text-align: center; padding: 6px 2px 9px; min-width: 0; flex: 1 0 21%;
+  color: var(--sh-ink); background: linear-gradient(to right, currentColor var(--charge), #233747 var(--charge)) bottom / 100% 3px no-repeat, #0a1924;
+}
+.sh-face span { color: #b6cfda; font: 11px/1.4 var(--font-ui); }
+.sh-face strong { display: block; font: 600 clamp(12px, 4cqi, 16px)/1.5 var(--font-display); }
+.sh-status {
+  padding: 6px 8px; text-align: center; letter-spacing: .07em; text-transform: uppercase;
+  font: 600 11px/1.45 var(--font-ui); color: var(--cyan); border-inline: 2px solid;
+  background: #081b26;
+}
+.sh-face[data-tone="unknown"], .sh-status[data-tone="unknown"] { color: #9dafb7; }
+.sh-face[data-tone="low"], .sh-status[data-tone="low"] { color: #ffbf66; background-color: #2c2319; }
+.sh-face[data-tone="critical"], .sh-status[data-tone="critical"] { color: #ff9188; background-color: #321922; }
+.sh-totals > div {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 3px;
+  --level-color: var(--cyan);
+}
+.sh-totals progress { grid-column: 1 / -1; accent-color: var(--level-color); }
+.sh-totals dd { color: var(--level-color); }
+[data-hull="low"] .sh-totals > :first-child, [data-shield="low"] .sh-totals > :last-child { --level-color: #ffbf66; }
+[data-hull="critical"] .sh-totals > :first-child, [data-shield="critical"] .sh-totals > :last-child { --level-color: #ff9188; }
+@container (max-width: 300px) {
+  .sh-face { flex-basis: 48%; }
+  .sh-totals > div { display: block; }
+}
+
+/* 12C · Quantum. A normalized corridor, never a geographic map. */
+.qn-stage {
+  position: relative; overflow: hidden; width: min(100%, 368px); margin: auto; aspect-ratio: 1.32;
+  background: linear-gradient(var(--fd-grid) 1px, transparent 1px), linear-gradient(90deg, var(--fd-grid) 1px, transparent 1px);
+  background-size: 18px 18px; background-position: center;
+}
+.qn-canvas {
+  position: absolute; width: 100%; height: auto; aspect-ratio: 1; left: 0; top: 50%;
+  transform: translateY(-50%); filter: drop-shadow(0 0 4px #46d8ed38);
+}
+.qn-stage:not([data-phase="TRAVELING"]) .qn-canvas { width: 85%; left: 7.5%; }
+.qn-phase, .qn-hint {
+  position: absolute; padding: 3px 5px; font: 600 10px/1.4 var(--font-ui, system-ui);
+  text-transform: uppercase; letter-spacing: .07em; background: #091824d9;
+}
+.qn-phase { top: 6px; left: 5px; color: #a3bfd0; border-left: 2px solid; }
+.qn-stage[data-phase="TRAVELING"] .qn-phase { color: #71eaff; }
+.qn-stage:is([data-phase="ALIGNING"],[data-phase="COOLDOWN"]) .qn-phase { color: #ffc575; }
+.qn-hint { right: 5px; bottom: 6px; color: #a3bfd0; }
+.qn-warning {
+  padding: 6px; font: 600 12px/1.4 var(--font-ui); color: #ffce7c;
+  text-align: center; background: #302719; border-inline: 2px solid;
+}
+.qn-warning[data-level="Grave"] { color: #ff9891; background: #381a24; }
+.qn-warning[hidden] { display: none; }
+.instrument-body:not([data-quantum-view="classic"]) .qn-destination dd { font-size: clamp(14px, 5.2cqi, 19px); }
+.instrument-body:not([data-quantum-view="classic"]) :is(.qn-destination, .qn-location) > div {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: baseline;
+}
+.instrument-body:not([data-quantum-view="classic"]) :is(.qn-destination, .qn-location) dd { margin: 0; text-align: right; }
+.instrument-body:not([data-quantum-view="classic"]) .qn-location dd { font-size: 12px; }
+.instrument-body:not([data-quantum-view="classic"]) .qn-progress > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px;
+}
+.qn-progress progress { grid-column: 1 / -1; }
+.qn-progress dd { color: var(--cyan); }
+.qn-charge > :last-child progress { accent-color: #ffc575; }
+.qn-charge > :last-child dd { color: #ffc575; }
+.qn-charge > :first-child dd { color: var(--cyan); }
+[data-names-local="true"] .qn-destination dt::after { content: " · Solo en el PC"; }
+@container (max-width: 260px) {
+  .qn-phase, .qn-hint { font-size: 9px; letter-spacing: .03em; }
+  .instrument-grid.qn-travel > div:nth-child(3) { flex-basis: 100%; }
+}
+
+/* 8A · Mining workstation, sized by the widget rather than the device. */
+.mine-panel { container-type: inline-size; display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.mine-mode, .mine-marker { font: 11px/1.5 var(--font-display); letter-spacing: .06em; color: var(--cyan); }
+.mine-mode[data-active="true"] { color: var(--state-success); }
+.mine-marker, .mine-yield { color: #e9bc75; }
+.mine-panel p { margin: 0; }
+.mine-summary, .mine-general, .mine-ore { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mine-summary { margin: 0; background: var(--line); gap: 1px; border-top: 1px solid #e9bc75; }
+.mine-summary > div { background: var(--theme-surface); padding: 8px 10px; }
+.mine-summary dt, .mine-hint, .mine-note, .mine-panel label { color: var(--text); font-size: 12px; }
+.mine-summary dd { margin: 2px 0 0; color: var(--cyan); font: 500 16px/1.4 var(--font-display); font-variant-numeric: tabular-nums; }
+.mine-summary > div:last-child dd { color: #e9bc75; }
+.mine-panel progress { width: 100%; accent-color: var(--cyan); height: 6px; }
+.mine-panel[data-over="true"] progress { accent-color: var(--state-error); }
+.mine-panel[data-over="true"] .mine-note, .mine-note[data-state="error"] { color: var(--state-error); }
+.mine-fields, .mine-list, .mine-row { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); min-width: 0; border: 0; padding: 0; margin: 0; }
+.mine-row { padding: 10px; background: var(--theme-surface); border-left: 2px solid #e9bc75; }
+.mine-yield { font-size: 12px; }
+.mine-panel label { display: grid; gap: 4px; min-width: 0; }
+.mine-panel input { box-sizing: border-box; width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line);
+  color: var(--text); background: var(--bg); font: 16px var(--font-ui); min-height: 44px; user-select: text; -webkit-user-select: text; }
+.mine-panel input:focus { outline: 1px solid var(--cyan); }
+.mine-panel .mfd-widget-control { align-self: end; }
+.mine-assist { border: 1px solid var(--line); padding: 0 10px; overflow-wrap: anywhere; }
+.mine-assist summary { cursor: pointer; color: var(--cyan); font: 13px/1.5 var(--font-display); padding: 13px 0; }
+.mine-assist > :not(summary) { margin-bottom: 10px; }
+.mine-plan { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.mine-plan strong { color: #e9bc75; }
+.mine-plan[data-state="gain"] strong { color: var(--state-success); }
+.mine-plan[data-state="loss"] strong { color: var(--state-error); }
+.mine-priority { background: var(--theme-surface); padding: 8px; border-left: 2px solid var(--cyan); }
+.mine-ready { color: #e9bc75; border-left: 2px solid currentColor; padding: 6px 10px; font-size: 13px; }
+.mine-intel progress { display: block; margin-top: 6px; }
+.mine-intel select { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; color: var(--text); background: var(--theme-surface); }
+.mine-intel [hidden] { display: none; }
+.mine-panel .mine-intel progress:not([data-loss]) { accent-color: var(--cyan); }
+.mine-intel progress[data-loss] { accent-color: var(--state-error); }
+.mine-trip { background: var(--theme-surface); padding: 0 10px; min-width: 0; font-size: 13px; }
+.mine-trip > :not(summary) { margin-bottom: 10px; }
+.mine-trip .mine-row { border-top: 1px solid var(--line); }
+.mine-ops .mfd-widget-control { min-height: 42px; white-space: normal; width: 100%; }
+.mine-ops .mine-general { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+.mine-general label:first-child { grid-column: 1 / -1; }
+@container (min-width: 405px) {
+  .mine-summary, .mine-ore { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mine-general { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container (min-width: 740px) {
+  .mine-summary { grid-template-columns: repeat(4, 1fr) 1.4fr 1.4fr; }
+  .mine-general { grid-template-columns: 1.6fr repeat(4, 1fr); }
+  .mine-general label:first-child { grid-column: auto; }
+  .mine-ore { grid-template-columns: 1.6fr repeat(4, 1fr) auto; }
+}

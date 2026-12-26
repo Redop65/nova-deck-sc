@@ -180,7 +180,8 @@ def test_demo_uses_its_own_port_and_stops_with_reader(monkeypatch):
     reader = FakeReader()
     closed = []
 
-    async def simulate(key):
+    async def simulate(key, scene):
+        assert scene == "vuelo"
         assert key and key != "real-key"
         return SimpleNamespace(stop=stop), 45678
 
@@ -216,7 +217,8 @@ def test_shutdown_during_demo_startup_closes_listener(monkeypatch):
     async def scenario():
         opening, ready = asyncio.Event(), asyncio.Event()
 
-        async def simulate(key):
+        async def simulate(key, scene):
+            assert scene == "vuelo"
             opening.set()
             await ready.wait()
             return SimpleNamespace(stop=stop), 45678

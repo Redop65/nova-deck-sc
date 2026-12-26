@@ -6,12 +6,14 @@ from fastapi import Request
 
 from app.mfd.cockpits import ship_id
 from app.mfd.widgets import INSTRUMENTS
+from app.services.flight_computer import FlightReport
 
 
 _PRIVATE = tuple(map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")))
 _STATES = {"STARTING", "CONNECTING", "OFFLINE", "STALE", "LIMIT", "AUTH", "DENIED",
            "SCHEMA", "UNAVAILABLE", "STOPPED", "ERROR", "LIVE"}
 _DRIVE = {"OFF", "IDLE", "ALIGNING", "TRAVELING", "COOLDOWN"}
+_ANNUNCIATORS = {"NOMINAL", "OFF", "MINOR_FLASHING", "MINOR_ON", "MAJOR_FLASHING", "MAJOR_ON"}
 _EMPTY = {"source": "NONE", "status": "UNAVAILABLE", "data": {}}
 
 
@@ -95,6 +97,7 @@ def _instrument(kind, data, view, local):
         values["lights"] = _flag(data.get("lights"))
     elif kind == "telemetry-ship":
         values = _numbers(data, ("health", "shields", "h2", "qt"))
+        values["hit"] = _choice(_section(data, "alerts").get("hit"), _ANNUNCIATORS)
         faces = data.get("faces")
         if isinstance(faces, list) and len(faces) in (1, 2, 4):
             values["faces"] = [_number(face, "face") for face in faces]
@@ -104,18 +107,23 @@ def _instrument(kind, data, view, local):
     elif kind == "telemetry-engineering":
         power = _section(data, "power")
         alerts = _section(data, "alerts")
-        states = {"NOMINAL", "OFF", "MINOR_FLASHING", "MINOR_ON", "MAJOR_FLASHING", "MAJOR_ON"}
         values = {
             "power": {k: _flag(power.get(k)) for k in ("powerplants", "engines", "weapons", "coolers",
                       "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters")},
-            "alerts": {k: _choice(alerts.get(k), states) for k in
+            "alerts": {k: _choice(alerts.get(k), _ANNUNCIATORS) for k in
                        ("pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl")},
         }
     elif kind == "telemetry-quantum":
         values = _numbers(data, ("eta", "distance", "progress", "spool", "calibration", "qt"))
         values["drive"] = _choice(data.get("drive"), _DRIVE)
+        values["qdrv"] = _choice(_section(data, "alerts").get("qdrv"), _ANNUNCIATORS)
+        if values["drive"] != "TRAVELING":
+            values["eta"] = values["distance"] = values["progress"] = None
+        elif values["distance"] is None:
+            values["progress"] = None
         if local:
-            values["destination"] = _text(data.get("destination"))
+            values["destination"] = (_text(data.get("destination"))
+                                     if values["drive"] in {"ALIGNING", "TRAVELING"} else None)
     elif kind == "telemetry-pilot":
         values = _numbers(data, ("pulse", "temp", "pressure", "gravity", "ambient"))
         values["vitals"] = _numbers(_section(data, "vitals"), ("health", "oxygen", "hunger", "thirst"))
@@ -136,10 +144,10 @@ def _instrument(kind, data, view, local):
     return values
 
 
-def summary(service, instruments=(), *, local=False) -> dict:
+def summary(service, instruments=(), *, local=False, flight=False, mining=False, index=None) -> dict:
     """Allow only fields actually displayed. Never forward a frame or SDK error."""
     try:
-        view = service.snapshot()
+        view = service.snapshot(flight=True) if flight else service.snapshot()
         source, status = view["source"], view["status"]
         if source not in {"DEMO", "SC"} or status not in _STATES:
             return _EMPTY
@@ -153,12 +161,28 @@ def summary(service, instruments=(), *, local=False) -> dict:
         if received.tzinfo is None:
             return _EMPTY
         data = view["data"]
+        if (mining and data.get("game") == "IN_GAME" and data.get("menu") is False
+                and data.get("motion") == "SEATED"):
+            mode = _choice(data.get("mode"), {"MINING", "SCANNING", "FLIGHT", "INACTIVE", "COMBAT",
+                                              "TURRET", "MISSILE", "QUANTUM_NAVIGATION", "REFUEL", "SALVAGE"})
+            if mode:
+                result["mining"] = {"operatorMode": mode}
         model = ship_id(data.get("ship"))
+        identity = getattr(service, "vehicle_identity", None)
+        if index and identity:
+            model = index.detect(identity, data.get("ship"))
         if model and data.get("motion") not in ("ON_FOOT", "EVA"):
             result["shipId"] = model
         values = _numbers(data, ("speed", "shields", "pulse", "fps"))
         values["engines"] = _flag(_section(data, "power").get("engines"))
         values["drive"] = _choice(data.get("drive"), _DRIVE)
+        report = view.get("flight")
+        if flight and isinstance(report, FlightReport):
+            result["flight"] = {
+                "measured": report.measured, "calculated": report.calculated,
+                "estimated": report.estimated, "clock": report.clock,
+                "samples": report.samples, "spanMs": report.span_ms,
+            }
         if instruments:
             result["instruments"] = {kind: _instrument(kind, data, view, local)
                                      for kind in dict.fromkeys(instruments) if kind in INSTRUMENTS}

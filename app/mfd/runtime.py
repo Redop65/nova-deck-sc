@@ -104,6 +104,10 @@ class WidgetRuntime:
             # Reading also validates existing scope/type; never discard damaged
             # data or unknown checklist steps through a routine UI write.
             previous = self.datum(document, profile_id, screen_id, widget_id, descriptor.kind, config)
+            if descriptor.kind == "mining-computer" and previous:
+                for section in ("expeditions", "intelligence"):
+                    if (previous["value"] or {}).get(section) and section not in value:
+                        raise DocumentError("Faltan datos mineros. Actualiza NOVA y recarga antes de guardar.")
             key = "widget-" + sha256(json.dumps([profile_id, screen_id, widget_id], ensure_ascii=False).encode("utf-8")).hexdigest()
             if previous is None and any(r["id"] == key for r in document["records"]):
                 raise DocumentError("Colisión de identificador de datos; no se reemplazó otro registro.")

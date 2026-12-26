@@ -10,6 +10,7 @@ export const drive = new Map(Object.entries({
 }));
 const units = { speed: " m/s", shields: " %", pulse: " lpm", fps: "" };
 const numbers = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
+const flightKinds = new Set(["telemetry-pfd", "telemetry-flight-systems", "telemetry-landing"]);
 
 function display(key, value) {
   if (key === "drive") return drive.get(value) || "—";
@@ -24,11 +25,11 @@ export function createTelemetryStrip({ root, notice, document, read,
   const fields = [...root.querySelectorAll("[data-reading]")];
   const listeners = new Map();
   const observers = new Set();
-  let active = false, generation = 0, pending, next, expiry, deadline;
+  let active = false, generation = 0, pending, next, expiry, flightExpiry, deadline;
   let state = { source: "", label: "Sin telemetría" };
 
-  function paint(source, label, data = {}, instruments = {}, shipId = null) {
-    cancel(expiry);
+  function paint(source, label, data = {}, instruments = {}, shipId = null, flight) {
+    cancel(expiry); cancel(flightExpiry);
     state = { source, label };
     root.dataset.source = source;
     const prefix = source === "DEMO" ? "DEMO · Simulado" : source === "SC" ? "JUEGO" : "";
@@ -38,8 +39,10 @@ export function createTelemetryStrip({ root, notice, document, read,
       const value = display(field.dataset.reading, data[field.dataset.reading]);
       if (field.textContent !== value) field.textContent = value;
     }
+    const warnings = flight ? { ...instruments, "telemetry-landing": flight } : instruments;
     for (const [listener, kind] of listeners) {
-      try { listener({ source, label, shipId, data: kind === "master-warning" ? instruments : instruments?.[kind] }); }
+      const reading = flightKinds.has(kind) ? flight : kind === "master-warning" ? warnings : instruments?.[kind];
+      try { listener({ source, label, shipId, data: reading }); }
       catch { /* One broken card cannot stop the shared refresh loop. */ }
     }
     for (const observe of observers) {
@@ -56,7 +59,10 @@ export function createTelemetryStrip({ root, notice, document, read,
     let delay = 2000;
     try {
       const kinds = [...listeners.values()].flatMap(kind => kind === "master-warning" ? warningInputs : [kind]);
-      const sample = await read(controller.signal, [...new Set(kinds)]);
+      const needsFlight = kinds.some(kind => flightKinds.has(kind)) || [...listeners.values()].includes("master-warning");
+      const mining = kinds.includes("mining-computer");
+      const panels = [...new Set(kinds.filter(kind => !flightKinds.has(kind) && kind !== "mining-computer"))];
+      const sample = await read(controller.signal, panels, needsFlight, mining);
       if (ticket !== generation) return;
       if (controller.signal.aborted) throw new Error();
       const source = sample.source;
@@ -73,7 +79,22 @@ export function createTelemetryStrip({ root, notice, document, read,
         if (!Number.isFinite(sample.age) || sample.age < 0 || remaining <= 0 || !sample.data) {
           paint(source, states.get("STALE"));
         } else {
-          paint(source, "Conectado", sample.data, sample.instruments, sample.shipId);
+          // The computer discards flight data sooner than the legacy instruments.
+          const flightRemaining = remaining - 2000;
+          const flight = needsFlight && flightRemaining > 0 ? sample.flight : undefined;
+          const readings = mining ? { ...sample.instruments, "mining-computer": sample.mining } : sample.instruments;
+          paint(source, "Conectado", sample.data, readings, sample.shipId, flight);
+          if (flight) flightExpiry = schedule(() => {
+            if (ticket !== generation) return;
+            for (const [listener, kind] of listeners) {
+              if (!flightKinds.has(kind) && kind !== "master-warning") continue;
+              // Expire only the flight signal, preserving other alerts and ACKs.
+              try { listener(kind === "master-warning"
+                ? { source, label: "Conectado", shipId: sample.shipId, data: sample.instruments || {} }
+                : { source, label: states.get("STALE") }); }
+              catch { /* Keep other instruments live. */ }
+            }
+          }, flightRemaining);
           expiry = schedule(() => paint(source, states.get("STALE")), remaining);
           delay = 500;
         }

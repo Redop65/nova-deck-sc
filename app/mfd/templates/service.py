@@ -5,6 +5,7 @@ from pydantic import Field
 
 from app.mfd.models import DocumentError, Identifier, StrictModel, validate_document, unique
 from app.mfd.templates.fleet import FLEET
+from app.mfd.ships import template
 from app.mfd.templates.reclaimer import TEMPLATE, reclaimer_screens
 from app.mfd.templates.reclaimer_cockpit import TEMPLATE as COCKPIT, cockpit_screens
 
@@ -31,8 +32,15 @@ class TemplateConfirmationRequired(DocumentError):
 
 
 class TemplateService:
-    def __init__(self, designer):
+    def __init__(self, designer, ships=None):
         self.designer, self.service = designer, designer.service
+        self.ships = ships
+
+    def definitions(self):
+        if not self.ships:
+            return TEMPLATES
+        return {**TEMPLATES, **{code + "-cockpit": template(code, *details)
+                for code, details in self.ships.index.models.items()}}
 
     def catalogue(self):
         with self.service.store.locked():
@@ -40,12 +48,12 @@ class TemplateService:
             for profile in self.service.config.list_profiles():
                 design = self.designer.snapshot(profile["id"])
                 profiles.append({**profile, "actions": design["actions"]})
-            return {"ok": True, "templates": [info for info, _ in TEMPLATES.values()], "profiles": profiles,
+            return {"ok": True, "templates": [info for info, _ in self.definitions().values()], "profiles": profiles,
                     "canCreateReclaimer": not any(p["id"] == "reclaimer" or p["name"].casefold() in {"reclaimer", "aegis reclaimer"} for p in profiles),
                     "revision": self.service.store.revision()}
 
     def _prepare(self, payload, template_id):
-        info, build_screens = TEMPLATES[template_id]
+        info, build_screens = self.definitions()[template_id]
         try:
             change = TemplateWrite.model_validate(payload)
             unique(change.actionIds, "acción de plantilla")

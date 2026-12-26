@@ -14,7 +14,8 @@ from app.mfd.runtime import WidgetRuntime
 from app.mfd import telemetry
 from app.mfd.cockpits import factory_cockpits, installed_cockpits
 from app.mfd.designer import DesignerService, ConfirmationRequired
-from app.mfd.templates.service import TEMPLATES, TemplateService, TemplateConfirmationRequired
+from app.mfd.templates.service import TemplateService, TemplateConfirmationRequired
+from app.mfd.ships import ROLES, template
 
 LIMIT = 2 * 1024 * 1024
 LOGGER = logging.getLogger("nova_deck")
@@ -49,7 +50,8 @@ def install_mfd_api(app):
     app.state.widgets = runtime
     designer = DesignerService(service, runtime)
     app.state.designer = designer
-    templates = TemplateService(designer)
+    ships = app.state.ships
+    templates = TemplateService(designer, ships)
     app.state.templates = templates
     router = APIRouter(prefix="/api/mfd", tags=["MFD configuration"])
 
@@ -107,6 +109,20 @@ def install_mfd_api(app):
         response.headers["Cache-Control"] = "no-store"
         return result
 
+    @router.get("/market/{resource}")
+    def market_catalog(request: Request, resource: str):
+        if request.headers.get("X-Nova-Market") != "catalog":
+            raise HTTPException(403, "Consulta el mercado desde NOVA.")
+        market = app.state.market
+        feed = market if resource == "minerals" else market.feeds.get("refined" if resource == "trade" else resource)
+        if feed is None:
+            raise HTTPException(404, "Recurso de mercado desconocido.")
+        result = feed.catalog()
+        if resource == "refined":
+            result = {**result, "items": [item for item in result["items"] if item["price"]]}
+        return JSONResponse(result, headers={"Cache-Control": "private, no-store",
+                                                                  "Cross-Origin-Resource-Policy": "same-origin"})
+
     @router.get("/telemetry")
     async def read_telemetry(request: Request):
         # The reader belongs to the event loop. No configuration lock or revision.
@@ -116,11 +132,17 @@ def install_mfd_api(app):
         kinds = request.query_params.getlist("instrument")
         if len(kinds) > len(telemetry.INSTRUMENTS) or any(k not in telemetry.INSTRUMENTS for k in kinds):
             raise HTTPException(422, "Instrumento desconocido o lista demasiado larga.", headers=headers)
-        snapshot = telemetry.summary(request.app.state.telemetry, kinds, local=telemetry.loopback(request))
+        snapshot = telemetry.summary(request.app.state.telemetry, kinds, local=telemetry.loopback(request),
+                                     index=ships.index,
+                                     flight=request.query_params.get("flight") == "1",
+                                     mining=request.query_params.get("mining") == "1")
         return JSONResponse(snapshot, headers=headers)
 
     @router.get("/profiles/{profile_id}/screens")
-    def screens(profile_id: str, request: Request, response: Response, fleet: bool = False):
+    def screens(profile_id: str, request: Request, response: Response, fleet: bool = False, registry: bool = False):
+        # Never hold the configuration lock while fetching public data.
+        expanded = fleet and registry and not getattr(app.state, "temporary_cockpit", False)
+        index = ships.refresh() if expanded else ships.index
         with service.store.locked():
             if profile_id not in service.profile_ids():
                 raise HTTPException(404, "Perfil DECK no encontrado")
@@ -132,12 +154,21 @@ def install_mfd_api(app):
             if telemetry.available(request):
                 payload["telemetryAvailable"] = True
             if fleet or payload.get("telemetryAvailable"):
-                payload["cockpits"] = installed_cockpits(data["profiles"])
+                payload["cockpits"] = installed_cockpits(data["profiles"], index.models)
             if fleet and not getattr(app.state, "temporary_cockpit", False):
                 payload["factoryScreens"] = []
                 for cabin, stations in factory_cockpits(profile_id, selected["screens"]):
                     payload["cockpits"].append(cabin)
                     payload["factoryScreens"].extend(stations)
+                if expanded:
+                    # Send one blueprint per role, not hundreds of duplicate widget trees.
+                    payload["shipRegistry"] = {
+                        "source": index.source, "fetchedAt": ships.stamp,
+                        "models": [{"id": code, "name": name, "role": role}
+                                   for code, (name, role) in index.models.items()],
+                        "layouts": {role: template("base", "Base", role)[1](profile_id, [], set())
+                                    for role in ROLES},
+                    }
             return respond(response, payload)
 
     @router.get("/profiles/{profile_id}/screens/{screen_id}")
@@ -224,7 +255,7 @@ def install_mfd_api(app):
         return widget_response(response, templates.catalogue())
 
     async def template_request(template_id, request, operation):
-        if template_id not in TEMPLATES:
+        if template_id not in templates.definitions():
             raise HTTPException(404, "Plantilla MFD desconocida.")
         payload = await local_document(request)
         return await asyncio.to_thread(operation, payload, request.headers.get("If-Match"), template_id)

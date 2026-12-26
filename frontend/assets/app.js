@@ -105,7 +105,7 @@ const shell = createModeShell({
       screenSelect: document.querySelector("#mfd-screen-select"), heading: document.querySelector("#mfd-screen-title"),
       profileName: document.querySelector("#mfd-profile-name"), navigation, getProfiles: () => state.profiles,
       getDefaultProfile: () => state.activeProfile, onError, document,
-      loadScreens: (profile) => requestJson(`/api/mfd/profiles/${encodeURIComponent(profile)}/screens?fleet=true`),
+      loadScreens: (profile) => requestJson(`/api/mfd/profiles/${encodeURIComponent(profile)}/screens?fleet=true&registry=true`),
       layoutSelect: document.querySelector("#mfd-layout-select"), layoutStatus: document.querySelector("#mfd-layout-status"),
       status: document.querySelector("#mfd-status"), description: document.querySelector("#mfd-description"),
       workspace: document.querySelector("#mfd-workspace"), retry: document.querySelector("#mfd-retry"), chooseLayout: chooseMfdLayout,

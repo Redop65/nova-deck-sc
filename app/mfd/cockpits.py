@@ -35,11 +35,12 @@ def _station_ids(ship):
     return tuple(s["id"] for s in build("default", [], set()))
 
 
-def installed_cockpits(profiles):
+def installed_cockpits(profiles, models=()):
     """Use stable IDs from the factories, never display names or DECK profile guesses."""
     result = []
-    for ship in _MAKERS:
-        stations = _station_ids(ship)
+    for ship in (*_MAKERS, *models):
+        stations = (_station_ids(ship) if ship in _MAKERS else
+                    tuple(f"{ship}-cockpit-{key}" for key in ("bridge", "systems", "ops")))
         bridge = re.compile(re.escape(stations[0]) + r"(-(?:[2-9]|[1-9][0-9]+))?")
         for profile in profiles:
             ids = {s["id"] for s in profile["screens"]}

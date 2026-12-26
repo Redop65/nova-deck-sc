@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 import socket
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -28,6 +29,8 @@ from app.services.actions import ActionError, ActionService
 from app.services.telemetry import MODES as TELEMETRY_MODES, TelemetryService, live_passphrase
 from app.services.validation import validate_action
 from app.mfd.api import install_mfd_api
+from app.market.uex import Market
+from app.mfd.ships import ShipRegistry
 from app.version import APP_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,6 +118,8 @@ def create_app(
     app.state.runtime = runtime
     app.state.telemetry = telemetry if telemetry is not None else TelemetryService()
     app.state.telemetry_lan = telemetry_lan
+    app.state.market = Market(settings_path.parent, enabled=not force_test_mode and os.getenv("NOVA_UEX") == "1",
+                              offline=os.getenv("NOVA_OFFLINE") == "1" or (settings_path.parent / ".offline").exists())
     # Legacy state names remain aliases to these SAME instances for DECK and
     # its regression harness. Never create an executor per mode/device.
     app.state.actions = ActionService(
@@ -388,6 +393,7 @@ def create_app(
         )
         return result
 
+    app.state.ships = ShipRegistry(settings_path.parent, app.state.market)
     install_mfd_api(app)
     frontend = ROOT / "frontend"
     app.mount(

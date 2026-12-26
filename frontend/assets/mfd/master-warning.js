@@ -60,7 +60,7 @@ export const masterWarning = Object.freeze({
       if (muted) timer = setTimeout(() => { if (alive()) paint(); }, session.remaining());
       root.dataset.source = source;
       root.dataset.warning = rows.length ? String(rows[0].level) : "none";
-      origin.textContent = [sources[source], source === "PREVIEW" ? "" : label, coverage + "/8 señales"].filter(Boolean).join(" · ");
+      origin.textContent = [sources[source], source === "PREVIEW" ? "" : label, coverage + "/9 señales"].filter(Boolean).join(" · ");
       count.textContent = rows.length ? rows.length + (rows.length === 1 ? " ACTIVA" : " ACTIVAS") + " · " + rows.filter(r => !r.ack).length + " SIN ACK"
         : coverage ? "Sin alertas en las señales disponibles" : "Sin lecturas válidas";
       list.replaceChildren(...rows.map(row => {

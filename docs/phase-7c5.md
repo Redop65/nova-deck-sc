@@ -16,7 +16,7 @@ El lanzador usa un directorio temporal con perfiles de prueba y sin controles pr
 
 ## Qué incluye cada cabina
 
-**Puente** reúne Vuelo, Nave y Navegación Quantum. **Sistemas** reúne Ingeniería, Piloto y Diagnóstico. Las otras dos pantallas son manuales:
+**Puente** reúne Vuelo, Nave y Navegación Quantum. **Sistemas** reúne Ingeniería, Piloto y Diagnóstico. Las otras dos pantallas usan registros manuales. Desde la fase 8A, la [computadora de minería](../README.md#computadora-de-minería-fase-8a) de la Prospector también muestra el modo del operador cuando hay telemetría.
 
 | Nave | Operaciones y controles opcionales | Segundo puesto manual |
 |---|---|---|

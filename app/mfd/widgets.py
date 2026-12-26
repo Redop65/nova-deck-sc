@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 
 from app.mfd.models import DocumentError, Identifier, Name, StrictModel, unique
+from app.mfd.mining import validate_run
+from app.mfd.logistics import LOGISTICS, validate_sheet
 from app.services.validation import validate_action
 
 
@@ -19,6 +21,13 @@ INSTRUMENTS = {
     "telemetry-quantum": ("Navegación Quantum", "◎", "Trayecto, distancia, tiempo y carga del motor."),
     "telemetry-pilot": ("Piloto", "♡", "Signos vitales, entorno y armisticio."),
     "telemetry-diagnostics": ("Diagnóstico", "⌁", "Frecuencia del lector, rendimiento y latencia."),
+}
+
+# These subscribe to the shared 7C.8A flight report, not the six 7B projections.
+FLIGHT_INSTRUMENTS = {
+    "telemetry-pfd": ("PFD", "⌖", "Rumbo, velocidad, altitud, radar, vertical, fuerzas G y tendencias calculadas."),
+    "telemetry-flight-systems": ("Flight Systems", "◈", "Estado IFCS, asistencias, boost, tren y VTOL. Solo lectura."),
+    "telemetry-landing": ("Landing Assist", "⇣", "Radar, descenso, tren, VTOL y estimaciones de contacto y frenado."),
 }
 
 
@@ -187,13 +196,22 @@ def create_widget_registry():
     registry.register(WidgetType("operations-checklist", 1, ChecklistConfig, (3, 4, 240, 240), ("read-data", "write-manual", "reset-confirmed"), "manual"))
     registry.register(WidgetType("manual-data-display", 1, ManualConfig, (3, 3, 240, 200), ("read-data", "write-manual"), "manual"))
     registry.register_version(WidgetType("manual-data-display", 2, ManualConfigV2, (3, 3, 240, 200), ("read-data", "write-manual"), "manual"))
-    for kind in INSTRUMENTS:
+    registry.register(WidgetType("mining-computer", 1, InstrumentConfig, (3, 6, 240, 360),
+                                 ("read-data", "write-manual", "read-telemetry"), "manual"))
+    for kind in LOGISTICS:
+        registry.register(WidgetType(kind, 1, InstrumentConfig, (3, 6, 240, 360),
+                                     ("read-data", "write-manual", "read-market"), "manual"))
+    for kind in (*INSTRUMENTS, *FLIGHT_INSTRUMENTS):
         registry.register(WidgetType(kind, 1, InstrumentConfig, (3, 4, 240, 280), ("read-telemetry",), "telemetry"))
     registry.register(WidgetType("master-warning", 1, MasterWarningConfig, (3, 5, 240, 300), ("read-telemetry",), "telemetry"))
     return registry
 
 
 def validate_value(kind, config, value):
+    if kind in LOGISTICS:
+        return validate_sheet(kind, value)
+    if kind == "mining-computer":
+        return validate_run(value)
     if kind == "operations-checklist":
         ids = {step["id"] for step in config["steps"]}
         if not isinstance(value, dict) or set(value) != ids or any(type(v) is not bool for v in value.values()):

@@ -1,5 +1,20 @@
 // Deliberately accepts NO transport/executor. Every preview operation is in memory.
 const examples = {
+  "mining-computer": { operatorMode: "MINING" },
+  "telemetry-landing": {
+    measured: { radarM: 42, verticalMps: -6, landed: false, gear: "DEPLOYED", vtol: "DEPLOYED", drive: "IDLE" },
+    estimated: { terrainSeconds: 7, stopDistanceM: 64 },
+  },
+  "telemetry-pfd": {
+    measured: { speedMps: 184, headingDeg: 274, verticalMps: 6, altitudeM: 5100, radarM: 1070, gForce: 1.4, peakG: 3.4 },
+    calculated: { speedChangeMps2: 2.8, headingRateDegS: -1.2 },
+  },
+  "telemetry-flight-systems": { measured: {
+    gear: "RETRACTED", vtol: "DEPLOYED", boostEngaged: true, boostCritical: false, boostOutput: .62, boostReserves: .88,
+    settings: { ifcs_coupled: { active: true }, ifcs_esp: { active: true }, ifcs_g_safe: { active: false },
+      ifcs_cruise_mode: { active: false }, ifcs_speed_limiter: { active: true }, ifcs_stability: { active: true },
+      ifcs_proximity_assist: { active: true }, ifcs_proximity_assist_landing: { active: false }, ifcs_gravity_compensation: { active: true } },
+  } },
   "telemetry-flight": { speed: 184, heading: 274, vs: 6, alt: 5100, radar: 1070, g: 1.4, gmax: 3.4, gear: "RETRACTED", vtol: "RETRACTED", lights: false, boost: 88 },
   "telemetry-ship": { faces: [98, 86, 91, 95], health: 100, shields: 92.5, h2: 95, qt: 79, doors: "CLOSED", locks: "LOCKED", master: "SCM" },
   "telemetry-engineering": {

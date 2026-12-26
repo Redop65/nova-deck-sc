@@ -41,10 +41,19 @@ def cockpit_layouts(widgets):
         across = {"phone-portrait": 1, "phone-landscape": 2, "tablet-portrait": 2}.get(variant, 3)
         columns = across * 4
         items, y = [], 0
-        for start in range(0, len(widgets), across):
+        start = 0
+        while start < len(widgets):
+            # A multi-mineral worksheet gets a full row, including when preceded by controls.
             row = widgets[start:start + across]
+            for index, entry in enumerate(row):
+                if entry["kind"] in ("mining-computer", "salvage-computer", "cargo-computer", "route-planner"):
+                    row = row[:max(1, index)]
+                    break
+            start += len(row)
             width = columns // len(row)
             height = 7 if any(w["kind"] in INSTRUMENTS or w["kind"] == "operations-checklist" for w in row) else 6
+            if row[0]["kind"] in ("mining-computer", "salvage-computer", "cargo-computer", "route-planner"):
+                height = 8
             for index, widget in enumerate(row):
                 items.append({"widgetId": widget["id"], "x": index * width, "y": y,
                               "width": width, "height": height})
@@ -55,6 +64,12 @@ def cockpit_layouts(widgets):
 
 def cockpit(ship, occupied, operations):
     """Shared bridge and systems, followed by ship-specific manual stations."""
+    for key, _, _, _, widgets in operations:
+        kind = {"salvage": "salvage-computer", "cargo": "cargo-computer", "route": "route-planner"}.get(key)
+        if kind and ship in ("Vulture", "Reclaimer", "Hull C"):
+            title = {"salvage": "Salvage Computer", "cargo": "Cargo & Trading", "route": "Trade Route Planner"}[key]
+            widgets.insert(0, {"id": kind, "kind": kind, "version": 1, "config": {"title": title},
+                               "visual": {"accent": "amber", "presentation": "standard"}})
     stations = [
         ("bridge", "Puente", "cyan", "Maniobra, estado de nave y salto Quantum.",
          [instrument("flight"), instrument("ship"), instrument("quantum")]),
