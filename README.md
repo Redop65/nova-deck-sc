@@ -4,7 +4,7 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 2 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-2.1.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-3.0.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
 2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.

@@ -14,7 +14,7 @@ PAYLOAD = (
     "app", "frontend", "assets/icons", "NOVA_7A/nova7a", "NOVA_7A/RSI-LICENSE.txt",
     "NOVA_7A/LEEME.txt", "NOVA_7B", "tools", "examples", "tests/fixtures",
     "README.md", "docs/phase-7c*.md", "start.bat", "start-test.bat",
-    "probar-cabina.bat", "actualizar-nova.bat", "create-shortcut.ps1",
+    "probar-cabina.bat", "start-uex.bat", "actualizar-nova.bat", "create-shortcut.ps1",
 )
 DEFAULTS = ("config/buttons.json", "config/mfd.json", "config/settings.example.json")
 
