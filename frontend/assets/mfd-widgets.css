@@ -104,6 +104,12 @@
 .instrument-grid.alarms > div[data-level="Aviso"] dd { color: #e9bc75; }
 .instrument-grid.alarms > div[data-level="OK"] dd { color: var(--state-success); }
 .instrument-grid.power dd { color: var(--cyan); }
+.mission-title { color: var(--cyan); font: 500 calc(var(--inst-size) * 1.35)/1.35 var(--font-display); }
+.mission-objective { border-left: 2px solid var(--cyan); background: var(--theme-surface); padding: 12px; font-size: var(--inst-size); }
+.mission-metrics:not([hidden]) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.mission-metrics [data-urgent="true"] { color: #e9bc75; }
+[data-instrument="mission"] progress { width: 100%; height: 8px; accent-color: var(--cyan); }
+[data-instrument="mission"] .mw-controls { margin-top: 0; }
 .instrument-dial, .instrument-chart {
   display: block; width: 100%; max-height: 215px; margin: auto; fill: var(--cyan); flex-shrink: 0;
   stroke: none; font-family: var(--font-display); text-anchor: middle;

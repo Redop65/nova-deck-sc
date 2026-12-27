@@ -28,6 +28,9 @@ def test_windows_live_and_locked_entrypoints():
     assert 'if "%SELECTION%"=="12" set "MODE=LIVE"' in startup
     live = startup.split('if "%MODE%"=="LIVE" (', 1)[1].split('if "%MODE%"=="TEST" (', 1)[0]
     assert 'set "TELEMETRY_ARG=--telemetry live --telemetry-lan"' in live
+    assert 'if /I "%~1"=="--private-missions" set "MISSION_TEXT=NO"' in startup
+    assert ':args_done\nif not defined MISSION_TEXT if not defined TEST_ARG set "MISSION_TEXT=YES"' in startup
+    assert 'if "%MISSION_TEXT%"=="YES" (\n    set "TELEMETRY_ARG=--telemetry live --telemetry-lan --mission-text-lan"' in live
     assert 'set "TEST_ARG=' not in live
     assert 'if /I "%~1"=="--test-mode" set "TEST_ARG=--test-mode"' in startup
     assert 'if "%MODE%"=="TEST" (\n  set "TEST_ARG=--test-mode"' in startup

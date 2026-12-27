@@ -30,8 +30,9 @@ def test_demo_screen_is_only_seeded_in_temp_and_valid_for_all_devices(tmp_path):
 
 
 def screen():
+    kinds = INSTRUMENTS | FLIGHT_INSTRUMENTS | {"telemetry-mission": ("Mission Computer", "", "")}
     widgets = [{"id": f"inst-{i}", "kind": kind, "version": 1, "config": {"title": name}}
-               for i, (kind, (name, _, _)) in enumerate((INSTRUMENTS | FLIGHT_INSTRUMENTS).items())]
+               for i, (kind, (name, _, _)) in enumerate(kinds.items())]
     return {"id": "cockpit", "name": "Instruments", "widgets": widgets,
             "layouts": {v: {"columns": 12, "rows": 8 * len(widgets), "items": [
                 {"widgetId": w["id"], "x": 0, "y": i * 8, "width": 4, "height": 7}
@@ -61,7 +62,7 @@ def test_save_move_resize_export_restore_no_operational_data(app_factory, monkey
             assert updated["layouts"][variant] == layout[variant]
         assert client.get("/api/mfd/designer/profiles/vulture").json()["profile"] == other
         runtime = client.get("/api/mfd/profiles/default/screens/cockpit/runtime").json()
-        assert len(runtime["widgets"]) == 9
+        assert len(runtime["widgets"]) == 10
         for widget in runtime["widgets"]:
             assert widget["valid"] and widget["capabilities"] == ["read-telemetry"]
             assert "actions" not in widget and "datum" not in widget

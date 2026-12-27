@@ -201,7 +201,7 @@ def create_widget_registry():
     for kind in LOGISTICS:
         registry.register(WidgetType(kind, 1, InstrumentConfig, (3, 6, 240, 360),
                                      ("read-data", "write-manual", "read-market"), "manual"))
-    for kind in (*INSTRUMENTS, *FLIGHT_INSTRUMENTS):
+    for kind in (*INSTRUMENTS, *FLIGHT_INSTRUMENTS, "telemetry-mission"):
         registry.register(WidgetType(kind, 1, InstrumentConfig, (3, 4, 240, 280), ("read-telemetry",), "telemetry"))
     registry.register(WidgetType("master-warning", 1, MasterWarningConfig, (3, 5, 240, 300), ("read-telemetry",), "telemetry"))
     return registry

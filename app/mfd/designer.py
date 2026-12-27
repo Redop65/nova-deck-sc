@@ -57,6 +57,7 @@ class DesignerService:
             "mining-computer": ("Mining Computer", "⬢", "Prospección, bodega y estimación de refinado por mineral."),
             **INSTRUMENTS,
             **FLIGHT_INSTRUMENTS,
+            "telemetry-mission": ("Mission Computer", "◈", "Contrato seguido, objetivo, plazo, historial de sesión y voz opcional."),
             "master-warning": ("MASTER WARNING", "⚠", "Alertas por prioridad, reconocimiento e historial local."),
         }
         return [{**item, "name": descriptions.get(item["kind"], (item["kind"], "◇", "Widget registrado en código."))[0],

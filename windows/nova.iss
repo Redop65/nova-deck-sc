@@ -57,5 +57,5 @@ Name: "{userprograms}\NOVA DECK SC\NOVA - Sin conexion a GitHub"; Filename: "{ap
 Name: "{userdesktop}\NOVA DECK SC"; Filename: "{app}\start.bat"; Parameters: "--browser"; WorkingDir: "{app}"; Tasks: desktopicon; Comment: "Menu NORMAL, LIVE, DEMO, TEST y actualizaciones"
 
 [Run]
-Filename: "{app}\start.bat"; Parameters: "--browser"; WorkingDir: "{app}"; Description: "Abrir NOVA DECK SC - Holographic Bridge"; Flags: postinstall nowait skipifsilent shellexec
+Filename: "{app}\start.bat"; Parameters: "--browser"; WorkingDir: "{app}"; Description: "Abrir NOVA DECK SC - Mission Control"; Flags: postinstall nowait skipifsilent shellexec
 #endif

@@ -6,6 +6,7 @@ set "PORT=8765"
 set "VENV_PY=.venv\Scripts\python.exe"
 if exist "runtime\python.exe" set "VENV_PY=runtime\python.exe"
 set "TELEMETRY_ARG="
+set "MISSION_TEXT="
 set "OFFLINE=NO"
 set "NOVA_UEX=0"
 set "NOVA_OFFLINE=0"
@@ -23,6 +24,8 @@ if /I "%~1"=="--no-browser" set "OPEN_BROWSER=NO"
 if /I "%~1"=="--normal" set "MODE=NORMAL"
 if /I "%~1"=="--test-mode" set "TEST_ARG=--test-mode"
 if /I "%~1"=="--live" set "MODE=LIVE"
+if /I "%~1"=="--mission-text-lan" set "MISSION_TEXT=YES"
+if /I "%~1"=="--private-missions" set "MISSION_TEXT=NO"
 if /I "%~1"=="--demo" set "MODE=DEMO"
 if /I "%~1"=="--check" set "CHECK_ONLY=YES"
 if /I "%~1"=="--offline" set "OFFLINE=YES"
@@ -32,6 +35,7 @@ shift
 goto :parse_args
 
 :args_done
+if not defined MISSION_TEXT if not defined TEST_ARG set "MISSION_TEXT=YES"
 if "%OFFLINE%"=="YES" set "NOVA_OFFLINE=1"
 rem Explicit simulation always wins, regardless of argument order.
 if defined TEST_ARG if "%MODE%"=="MENU" set "MODE=TEST"
@@ -78,6 +82,10 @@ if "%MODE%"=="MENU" goto :fail
 :selected
 if "%MODE%"=="LIVE" (
   set "TELEMETRY_ARG=--telemetry live --telemetry-lan"
+  if "%MISSION_TEXT%"=="YES" (
+    set "TELEMETRY_ARG=--telemetry live --telemetry-lan --mission-text-lan"
+    echo [LIVE] Textos de misiones visibles en la red privada.
+  )
   if defined TEST_ARG (
     set "MODE_LABEL=LIVE - TELEMETRIA SOLO LECTURA - TEST LOCK"
     echo [LIVE] TEST LOCK: no se envian teclas ni comandos OBS.

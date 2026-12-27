@@ -31,7 +31,7 @@ def inside(path, directory):
     return path == directory or directory in path.parents
 
 
-def _instrument_demo(application, directory):
+def _instrument_demo(application, directory, *, mission_only=False):
     """Seed only the temporary preview, never a normal application profile."""
     from app.mfd.models import LAYOUTS
     from app.mfd.widgets import FLIGHT_INSTRUMENTS, INSTRUMENTS
@@ -42,6 +42,7 @@ def _instrument_demo(application, directory):
     profile = next(p for p in document["profiles"] if p["id"] == "default")
     for index, (screen_id, title, types) in enumerate([
         ("instruments", "Instrumentos 7B", INSTRUMENTS),
+        ("mission", "Mission Control", {"telemetry-mission": ("Mission Computer", "", "")}),
         ("flight-instruments", "PFD // Flight Systems", {k: v for k, v in FLIGHT_INSTRUMENTS.items()
                                                        if k != "telemetry-landing"}),
         ("landing", "Landing Assist // MASTER WARNING", {
@@ -49,6 +50,8 @@ def _instrument_demo(application, directory):
             "master-warning": ("MASTER WARNING", "", ""),
         }),
     ]):
+        if mission_only and screen_id != "mission":
+            continue
         widgets = [{"id": kind, "kind": kind, "version": 1, "config": {"title": name}}
                    for kind, (name, _, _) in types.items()]
         layouts = {}
@@ -60,7 +63,8 @@ def _instrument_demo(application, directory):
                                            "width": 4, "height": 7} for i, w in enumerate(widgets)]}
         profile["screens"].insert(index, {"id": screen_id, "name": title,
                                            "widgets": widgets, "layouts": layouts})
-    profile["initialScreenId"] = "instruments"
+    if not mission_only:
+        profile["initialScreenId"] = "instruments"
     atomic_json_write(directory / "mfd.json", service.validate("mfd", document))
 
 
@@ -157,6 +161,8 @@ def isolated_preview(directory: Path, *, host="127.0.0.1", port=18765, widgets=F
                 profile["screens"] = [screen for key in ids for screen in TEMPLATES[key][1]("default", [], set())]
                 profile["initialScreenId"] = profile["screens"][0]["id"]
                 atomic_json_write(directory / "mfd.json", service.validate("mfd", document))
+                if instruments:
+                    _instrument_demo(application, directory, mission_only=True)
             elif instruments:
                 _instrument_demo(application, directory)
             # Test runner routes exist ONLY in this isolated preview process.

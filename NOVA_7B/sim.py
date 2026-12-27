@@ -1,5 +1,6 @@
 """Escenarios ilustrativos de la Polaris, sin conectar al juego."""
 import asyncio
+from time import time
 from math import sin
 from NOVA_7A.nova7a.demo import sample
 from .telemetry import ANN, POWER
@@ -98,8 +99,23 @@ class Simulation:
             self.start=self.index
 
     async def stream(self,ctx):
+        first = True
         while True:
             f=frame(self.index-self.start,self.scene)
+            # Exercise sparse contract revisions, including an untracked interval.
+            phase = self.index % 1600
+            if first or phase == 0:
+                deadline = int(time() * 1000) + 70000 - phase * 50
+            if phase < 1400:
+                contract = f.actor.state.tracked_contract
+                contract.revision = self.index // 400 + 1
+                if phase % 400 == 0 or first:
+                    d = contract.details
+                    d.title, d.giver_name = "Suministros orbitales", "Logística"
+                    d.objectives_completed, d.objectives_total = phase // 400, 3
+                    d.ends_at_unix_ms = deadline
+                    d.current_objective.text = ("Recoge los suministros", "Viaja a la estación",
+                                                "Entrega los suministros", "")[phase // 400]
             # Demo stream only. Keep the base frame useful for missing-field tests.
             if f.vehicle.state.HasField("flight"):
                 for key in ("coupled", "esp", "gravity_compensation", "g_safe", "cruise_mode",
@@ -107,6 +123,7 @@ class Simulation:
                     setting = getattr(f.vehicle.state.flight.settings, "ifcs_" + key)
                     setting.enabled = self.scene != "quantum"
                     setting.active = self.scene != "quantum" and key != "cruise_mode"
+            first = False
             f.header.sequence=self.index
             self.index+=1
             yield f

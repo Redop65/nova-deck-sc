@@ -130,9 +130,13 @@ def install_mfd_api(app):
         if not telemetry.available(request):
             raise HTTPException(404, "Telemetría no disponible.", headers=headers)
         kinds = request.query_params.getlist("instrument")
-        if len(kinds) > len(telemetry.INSTRUMENTS) or any(k not in telemetry.INSTRUMENTS for k in kinds):
+        # Preserve the six-panel 7B request limit plus one optional mission view.
+        if (len(kinds) > len(telemetry.PANELS) or any(k not in telemetry.PANELS for k in kinds)
+                or kinds.count("telemetry-mission") > 1
+                or sum(k in telemetry.INSTRUMENTS for k in kinds) > len(telemetry.INSTRUMENTS)):
             raise HTTPException(422, "Instrumento desconocido o lista demasiado larga.", headers=headers)
         snapshot = telemetry.summary(request.app.state.telemetry, kinds, local=telemetry.loopback(request),
+                                     mission_text=request.app.state.mission_text_lan,
                                      index=ships.index,
                                      flight=request.query_params.get("flight") == "1",
                                      mining=request.query_params.get("mining") == "1")

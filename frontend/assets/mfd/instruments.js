@@ -3,6 +3,7 @@ import { pfd, flightSystems, landing } from "./flight-panels.js";
 import { flightDisplay } from "./flight-display.js";
 import { shipDisplay } from "./ship-display.js";
 import { quantum } from "./quantum-display.js";
+import { mission } from "./mission.js";
 
 const format = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
 const number = (value, unit = "") => Number.isFinite(value) && Math.abs(value) <= 1e15 ? format.format(value) + unit : "—";
@@ -100,7 +101,7 @@ function diagnostics({ graphic, grid }) {
   grid([["Muestras", "total"], ["Acciones declaradas", "count"]], "lines");
 }
 
-const panels = { flight, ship, engineering, quantum, pilot, diagnostics, pfd, "flight-systems": flightSystems, landing };
+const panels = { flight, ship, engineering, quantum, pilot, diagnostics, pfd, "flight-systems": flightSystems, landing, mission };
 export const instruments = Object.entries(panels).map(([name, build]) => ({
   kind: "telemetry-" + name, version: 1, dataSource: "telemetry", capabilities: ["read-telemetry"],
   minimum: { columns: 3, rows: 4, width: 240, height: 280 },

@@ -106,6 +106,7 @@ export function createMfdDesigner({ root, document, client, getProfiles, confirm
       if (type.kind === "salvage-computer") parent.append(node("h2", "SALVAGE Y LOGÍSTICA"));
       if (type.kind === "telemetry-flight") parent.append(node("h2", "TELEMETRÍA // 7B"));
       if (type.kind === "telemetry-pfd") parent.append(node("h2", "INSTRUMENTOS DE VUELO"));
+      if (type.kind === "telemetry-mission") parent.append(node("h2", "MISSION CONTROL"));
       if (type.kind === "master-warning") parent.append(node("h2", "ALERTAS"));
       const tile = node("section", "", "mfd-design-library-item");
       tile.append(node("strong", `${type.icon} ${type.name}`), node("p", type.description), node("small", `${type.recommended.width} × ${type.recommended.height} · mínimo ${type.minimum.columns} × ${type.minimum.rows}`));

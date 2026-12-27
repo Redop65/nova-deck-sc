@@ -52,7 +52,7 @@ export async function runWidgetContracts({ registry, host, renderer, session, ma
     equal(types.map((item) => item.kind), ["action-group", "operations-checklist", "manual-data-display", "mining-computer",
       "salvage-computer", "cargo-computer", "route-planner",
       "telemetry-flight", "telemetry-ship", "telemetry-engineering", "telemetry-quantum", "telemetry-pilot", "telemetry-diagnostics",
-      "telemetry-pfd", "telemetry-flight-systems", "telemetry-landing", "master-warning"]);
+      "telemetry-pfd", "telemetry-flight-systems", "telemetry-landing", "telemetry-mission", "master-warning"]);
     equal(types[3].capabilities, ["read-data", "write-manual", "read-telemetry"]);
     assert(types.slice(4, 7).every(t => t.capabilities.join() === "read-data,write-manual,read-market"));
     assert(types.slice(7).every(t => t.dataSource === "telemetry" && t.capabilities.join() === "read-telemetry"));

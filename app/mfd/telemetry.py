@@ -15,6 +15,7 @@ _STATES = {"STARTING", "CONNECTING", "OFFLINE", "STALE", "LIMIT", "AUTH", "DENIE
 _DRIVE = {"OFF", "IDLE", "ALIGNING", "TRAVELING", "COOLDOWN"}
 _ANNUNCIATORS = {"NOMINAL", "OFF", "MINOR_FLASHING", "MINOR_ON", "MAJOR_FLASHING", "MAJOR_ON"}
 _EMPTY = {"source": "NONE", "status": "UNAVAILABLE", "data": {}}
+PANELS = {*INSTRUMENTS, "telemetry-mission"}
 
 
 def _local(address: str, lan: bool) -> bool:
@@ -144,7 +145,8 @@ def _instrument(kind, data, view, local):
     return values
 
 
-def summary(service, instruments=(), *, local=False, flight=False, mining=False, index=None) -> dict:
+def summary(service, instruments=(), *, local=False, flight=False, mining=False, index=None,
+            mission_text=False) -> dict:
     """Allow only fields actually displayed. Never forward a frame or SDK error."""
     try:
         view = service.snapshot(flight=True) if flight else service.snapshot()
@@ -186,6 +188,9 @@ def summary(service, instruments=(), *, local=False, flight=False, mining=False,
         if instruments:
             result["instruments"] = {kind: _instrument(kind, data, view, local)
                                      for kind in dict.fromkeys(instruments) if kind in INSTRUMENTS}
+            if "telemetry-mission" in instruments:
+                result["instruments"]["telemetry-mission"] = service.mission_view(
+                    text=local or mission_text or source == "DEMO")
         return {**result, "age": age, "receivedAt": received.astimezone(timezone.utc).isoformat(), "data": values}
     except Exception:
         # Isolate reader failures from manual widgets and from the request log.

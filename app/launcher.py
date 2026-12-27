@@ -11,7 +11,7 @@ def menu():
   NOVA DECK // SC                         v{APP_VERSION}
   ---------------------------------------------------------
   [1] NORMAL   Panel de control sin telemetría
-  [2] LIVE     Controles + telemetría de solo lectura + UEX automático
+  [2] LIVE     Controles + telemetría de solo lectura + UEX + misiones en LAN
   [3] DEMO     Instrumentos simulados y perfiles temporales
   [4] TEST     Probar el panel sin enviar acciones
 

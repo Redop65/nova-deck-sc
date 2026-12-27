@@ -67,6 +67,7 @@ def create_app(
     *,
     telemetry: TelemetryService | None = None,
     telemetry_lan: bool = False,
+    mission_text_lan: bool = False,
 ) -> FastAPI:
     settings_path = settings_path or ROOT / "config" / "settings.json"
     runtime = load_app_settings(settings_path)
@@ -118,6 +119,7 @@ def create_app(
     app.state.runtime = runtime
     app.state.telemetry = telemetry if telemetry is not None else TelemetryService()
     app.state.telemetry_lan = telemetry_lan
+    app.state.mission_text_lan = mission_text_lan and telemetry_lan
     app.state.market = Market(settings_path.parent, enabled=not force_test_mode and os.getenv("NOVA_UEX") == "1",
                               offline=os.getenv("NOVA_OFFLINE") == "1" or (settings_path.parent / ".offline").exists())
     # Legacy state names remain aliases to these SAME instances for DECK and
@@ -456,6 +458,8 @@ if __name__ == "__main__":
                         help="Lector opcional de solo lectura: off, demo o live (solo en el PC)")
     parser.add_argument("--telemetry-lan", action="store_true",
                         help="Compartir el resumen MFD con la red privada de confianza durante esta sesión")
+    parser.add_argument("--mission-text-lan", action="store_true",
+                        help="Compartir textos de contratos con los paneles de la LAN de confianza")
     args = parser.parse_args()
     runtime = load_app_settings(ROOT / "config" / "settings.json")
     debug_enabled = args.debug or runtime.debug
@@ -467,6 +471,7 @@ if __name__ == "__main__":
             debug_override=debug_enabled,
             telemetry=telemetry,
             telemetry_lan=args.telemetry_lan,
+            mission_text_lan=args.mission_text_lan,
         ),
         host=args.host,
         port=args.port,

@@ -10,7 +10,10 @@ from pathlib import Path
 import secrets
 import sys
 from tempfile import TemporaryDirectory
+from time import time_ns
 import warnings
+
+from app.services.missions import MissionTracker
 
 LOGGER = logging.getLogger("nova_deck.telemetry")
 MODES = ("off", "demo", "live")
@@ -56,11 +59,16 @@ def _make_reader(demo: bool):
     class Reader(Instruments):
         waiting = False
 
+        def __init__(self, *args, **kwargs):
+            self.missions = MissionTracker()
+            super().__init__(*args, **kwargs)
+
         def reset(self, status):
             if status in {"OFFLINE", "STALE", "LIMIT"} and not self.waiting:
                 LOGGER.warning("Sin lecturas de telemetría (%s). Se reintentará automáticamente.", status)
                 self.waiting = True
             super().reset(status)
+            self.missions.reset()
             self.flight = FlightComputer()
             self.received_at = None
 
@@ -90,6 +98,17 @@ def _make_reader(demo: bool):
                     self.waiting = False
                     LOGGER.info("Recibiendo telemetría %s.", "simulada" if demo else "del juego")
                 self.received_at = datetime.now(timezone.utc).isoformat()
+                try:
+                    if self.data.get("game") == "IN_GAME":
+                        self.missions.observe(frame, self.received_at)
+                    else:
+                        self.missions.reset()
+                except Exception:
+                    # Older SDKs must not block flight instruments.
+                    self.missions.reset()
+                    if not getattr(self, "mission_error", False):
+                        LOGGER.warning("Contrato no disponible. El lector continúa sin datos de misión.")
+                        self.mission_error = True
 
     with TemporaryDirectory(prefix="nova-reader-") as empty:
         return Reader(Path(empty), demo=demo)
@@ -127,6 +146,10 @@ class TelemetryService:
     @property
     def vehicle_identity(self):
         return getattr(self._reader, "identity", None)
+
+    def mission_view(self, *, text=False):
+        tracker = getattr(self._reader, "missions", None)
+        return tracker.project(text=text, now_ms=time_ns() // 1_000_000) if tracker else {}
 
     def snapshot(self, *, flight=False) -> dict:
         """Return a detached, filtered view. Call from the owning event loop."""

@@ -154,6 +154,67 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
     } finally { instance?.dispose(); root.remove(); }
     equal(handlers.size, 0);
   }
+  await test("Mission: sparse states, safe text, progress, restricted LAN and silent preview", () => {
+    instrumentCard("telemetry-mission", (root, render) => {
+      const sample = {state:"active", title:"<img>", objective:"Sector 12", completed:1, total:2, seconds:60,
+        history:[{at:"2026-03-01T01:00:00Z", event:"tracked", title:"<img>", sequence:1}]};
+      render(sample);
+      assert(root.textContent.includes("00:01:00") && root.textContent.includes("1 / 2"));
+      assert(!root.querySelector("img,button") && root.textContent.includes("<img>"));
+      equal(root.querySelector("progress").value, 1);
+      render({state:"active",restricted:true});
+      assert(!root.textContent.includes("Sector") && root.textContent.includes("privado"));
+      render({state:"pending"});
+      assert(root.textContent.includes("Recibiendo") && root.querySelector("progress").hidden);
+      render(undefined);
+      assert(!root.textContent.includes("<img>") && root.querySelector("ol").children.length === 0);
+    });
+  });
+  await test("Mission: deadlines, repeated frames, change and loss of signal", async () => {
+    const { missionAlerts, countdown } = await import("/assets/mfd/mission.js");
+    const alert = missionAlerts();
+    const tick = (seconds, sequence = 1, event = "tracked") =>
+      alert({state:"active", endsAt:500000, seconds, history:[{sequence,event}]});
+    equal(tick(301), undefined);
+    equal(tick(299), "Quedan cinco minutos");
+    equal(tick(299), undefined);
+    equal(tick(100,2,"updated"), "Misión actualizada");
+    equal(tick(60,2,"updated"), "Queda un minuto");
+    equal(tick(0,2,"updated"), "Plazo alcanzado");
+    equal(tick(0,2,"updated"), undefined);
+    equal(tick(400,3), "Nuevo contrato en seguimiento");
+    alert({});
+    equal(tick(20,4), undefined);
+    alert({state:"idle",history:[]});
+    equal(tick(90), "Nuevo contrato en seguimiento");
+    equal(countdown(3601), "01:00:01");
+    equal(countdown(undefined), "Sin plazo informado");
+  });
+  await test("Mission: opt-in local speech, one owner, mute and disposal without real audio", async () => {
+    const { voiceControl } = await import("/assets/mfd/mission.js");
+    const root = document.createElement("section");
+    const ui = {
+      node: tag => document.createElement(tag),
+      button(label, action) { const btn = document.createElement("button"); btn.onclick = action; return btn; },
+    };
+    const spoken = [], voices = [{lang:"es-CL",localService:false}];
+    let cancelled = 0;
+    const synth = {getVoices:()=>voices, speak:line=>spoken.push(line.text), cancel:()=>cancelled++};
+    class TestLine { constructor(text) { this.text=text; } }
+    const a = voiceControl(ui, root, synth, TestLine);
+    const b = voiceControl(ui, root, synth, TestLine);
+    const [first, second] = root.querySelectorAll("button");
+    a.say("No"); first.click();
+    equal(spoken, []);
+    voices.push({lang:"es-ES", localService:true});
+    first.click(); second.click();
+    equal(first.textContent, "VOZ OFF");
+    equal(second.textContent, "VOZ ON");
+    a.say("No"); b.say("Aviso");
+    second.click(); b.say("No"); b.stop();
+    equal(spoken, ["Avisos de misión activados", "Avisos de misión activados", "Aviso"]);
+    equal(cancelled, 3);
+  });
   await test("Quantum: shared readings, measured ETA, privacy, cancellation and expiry", () => {
     instrumentCard("telemetry-quantum", (root, render, handlers) => {
       equal([...handlers.keys()], ["telemetry-quantum"]);
@@ -429,8 +490,8 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
       }
     });
   });
-  await test("all nine instruments isolate bad data without false low shields or an invalid chart", () => {
-    equal(instruments.length, 9);
+  await test("all ten instruments isolate bad data without false low shields or an invalid chart", () => {
+    equal(instruments.length, 10);
     for (const { kind } of instruments) instrumentCard(kind, (root, render) => {
       const bad = 3.4028234663852886e38;
       render({ hz: bad, eta: bad, distance: bad, boost: -1, qt: 101, shields: bad, faces: [null, 0],

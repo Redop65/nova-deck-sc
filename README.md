@@ -4,7 +4,7 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 3 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-3.0.1-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-3.1.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
 2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
@@ -19,7 +19,7 @@ El instalador ofrece abrir **start.bat** al finalizar. Los accesos principales d
 | Opción | Uso |
 |---|---|
 | 1 · NORMAL | Control del PC con los perfiles instalados, sin telemetría. No pide clave. |
-| 2 · LIVE | Mismos controles y perfiles que NORMAL, más telemetría real de solo lectura y UEX automático. |
+| 2 · LIVE | Controles y perfiles de NORMAL, telemetría de solo lectura, UEX automático y textos de misiones en la red privada. |
 | 3 · DEMO | Cabinas con datos simulados y perfiles temporales. Abre MFD → Default. Puerto 18766. |
 | 4 · TEST | Prueba los controles sin enviar acciones y sin telemetría. |
 | 5 · Actualizaciones | Comprueba GitHub sin iniciar el servidor. Si no instalas nada, vuelve al menú. |
@@ -30,6 +30,18 @@ El instalador ofrece abrir **start.bat** al finalizar. Los accesos principales d
 **NORMAL y LIVE permiten acciones reales** desde los dispositivos de la red. El lector no envía órdenes al juego, ni activa botones, macros o AFK al recibir datos. Se respeta el TEST MODE guardado en cada navegador. AFK empieza apagado en cada arranque y no se reanuda al cambiar de modo. No uses automatización para evitar la desconexión por inactividad ni macros prohibidas en el juego.
 
 **DEMO, TEST y Probar cabina** bloquean las salidas reales. Para ver telemetría real con ese mismo bloqueo en todo el servidor usa `start.bat --live --test-mode` o el acceso directo **NOVA - LIVE solo lectura (red privada)** del instalador actualizado. Verifica **TEST LOCK** en el panel. En LIVE y TEST los cambios guardados con el editor sí persisten. Para cambiar de modo, detén la consola con Ctrl+C y vuelve a abrir NOVA.
+
+### Mission Control · v3.1.0
+
+**Prueba sin juego:** en `start.bat` elige **3 · DEMO**, abre MFD → Default → MANUAL → MIS PANTALLAS → SCREEN → Mission Control. El ejemplo simula una entrega con tres objetivos y un intervalo sin seguimiento. No escribe en tus perfiles.
+
+**Uso real:** inicia **2 · LIVE** y sigue un contrato en Star Citizen. En **MFD → DESIGN MFD**, elige una pantalla propia o crea una. En **WIDGET LIBRARY → MISSION CONTROL** agrega **Mission Computer**, ajusta su tamaño y guarda. No se añade automáticamente a tus cabinas. La vista previa del diseñador siempre es simulada y silenciosa.
+
+- El lector observa únicamente el contrato que sigues, no la lista completa de aceptados. Muestra título, contratante, objetivo prioritario visible y recuento de objetivos visibles cuando el juego los proporciona. Si cambia la revisión y todavía no llegó su detalle, aparece «Recibiendo objetivo…».
+- El contador se calcula con la fecha límite del juego y el reloj del PC. «Plazo alcanzado», «Fin de seguimiento» y un progreso completo **no** certifican éxito, abandono, pago ni fracaso. Sin señal vigente se ocultan las lecturas. No se ejecutan acciones.
+- **Historial de sesión**: hasta 24 cambios en memoria del lector del PC, con hora de observación. No se guardan en disco, perfiles, backups o UEX. Cierra el servidor para borrarlos. Una reconexión puede iniciar una nueva observación.
+- **VOZ OFF**: pulsa para habilitar avisos de seguimiento, cambios y plazo (5 minutos, 1 minuto y vencimiento). Son frases fijas; no se lee el texto del juego. Solo usa voces locales en español. Si falta una, instala una voz española en el dispositivo y vuelve a pulsar. Funciona mientras el widget está abierto y la pestaña visible, con un solo emisor por pestaña. Al salir de la pantalla se desactiva.
+- **Privacidad**: al elegir **2 · LIVE** o ejecutar `start.bat --live`, cualquier dispositivo con acceso al panel puede leer los textos del contrato, incluidos los destinos y el historial. Usa solo una red privada de confianza. Con `start.bat --live --private-missions` los textos quedan en el PC (`http://127.0.0.1:8765`) y la LAN recibe progreso, plazo e historial sin textos. En LIVE con TEST LOCK los textos siguen siendo privados salvo que añadas `--mission-text-lan`. No abras puertos públicos.
 
 ### Conectar LIVE en Windows
 

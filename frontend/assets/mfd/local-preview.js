@@ -1,5 +1,7 @@
 // Deliberately accepts NO transport/executor. Every preview operation is in memory.
 const examples = {
+  "telemetry-mission": { state: "active", title: "Suministros orbitales", giver: "Logística",
+    objective: "Entrega los suministros en la estación.", completed: 2, total: 3, seconds: 548, history: [] },
   "mining-computer": { operatorMode: "MINING" },
   "telemetry-landing": {
     measured: { radarM: 42, verticalMps: -6, landed: false, gear: "DEPLOYED", vtol: "DEPLOYED", drive: "IDLE" },
