@@ -57,7 +57,7 @@ export function createMarketPicker({ ui, readMarket, catalog, edit, confirm, cre
       const data = await readMarket(pending.signal);
       if (disposed) return;
       if (data.source === "disabled") {
-        info.textContent = "UEX desactivado. En el PC inicia start-uex.bat en NORMAL o LIVE.";
+        info.textContent = "UEX desactivado. En el PC inicia start.bat y elige LIVE o 7 → NORMAL.";
         return;
       }
       if (!data.items?.length) throw Error("Sin datos UEX ni caché válida. Puedes usar precios manuales.");

@@ -53,7 +53,7 @@ if not exist "%VENV_PY%" (
 if not "%MODE%"=="MENU" goto :selected
 if "%CHECK_ONLY%"=="YES" goto :selected
 :menu
-if "%NOVA_UEX%"=="1" echo [UEX] Habilitado para NORMAL o LIVE en esta sesion.
+if "%NOVA_UEX%"=="1" echo [UEX] Habilitado tambien para NORMAL en esta sesion.
 "%VENV_PY%" -B -X utf8 -m app.launcher
 set "SELECTION=%errorlevel%"
 if "%SELECTION%"=="0" exit /b 0
@@ -83,6 +83,14 @@ if "%MODE%"=="LIVE" (
     echo [LIVE] TEST LOCK: no se envian teclas ni comandos OBS.
   ) else (
     set "MODE_LABEL=LIVE - TELEMETRIA SOLO LECTURA + CONTROLES NORMALES"
+    set "NOVA_UEX=1"
+    if "%OFFLINE%"=="YES" (
+      echo [UEX] Solo cache local.
+    ) else if exist "config\.offline" (
+      echo [UEX] Solo cache local.
+    ) else (
+      echo [UEX] Mercado y catalogo habilitados.
+    )
     echo [LIVE] El panel puede enviar teclas y controlar OBS. Solo red privada.
     echo [LIVE] No uses automatizacion del juego ni macros prohibidas.
   )

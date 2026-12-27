@@ -4,7 +4,7 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 3 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-3.0.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-3.0.1-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
 2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
@@ -19,12 +19,12 @@ El instalador ofrece abrir **start.bat** al finalizar. Los accesos principales d
 | Opción | Uso |
 |---|---|
 | 1 · NORMAL | Control del PC con los perfiles instalados, sin telemetría. No pide clave. |
-| 2 · LIVE | Mismos controles y perfiles que NORMAL, más telemetría real de solo lectura en la red privada. |
+| 2 · LIVE | Mismos controles y perfiles que NORMAL, más telemetría real de solo lectura y UEX automático. |
 | 3 · DEMO | Cabinas con datos simulados y perfiles temporales. Abre MFD → Default. Puerto 18766. |
 | 4 · TEST | Prueba los controles sin enviar acciones y sin telemetría. |
 | 5 · Actualizaciones | Comprueba GitHub sin iniciar el servidor. Si no instalas nada, vuelve al menú. |
 | 6 · DEMO Quantum | Prueba el puente 3D con un salto simulado, perfiles temporales y salidas bloqueadas. |
-| 7 · UEX | Habilita consultas externas de mercado y catálogo para esta sesión. Después elige NORMAL o LIVE. |
+| 7 · UEX | Habilita UEX para NORMAL durante esta sesión. LIVE ya lo incluye. |
 | 0 · Salir | Cierra sin iniciar un servidor. |
 
 **NORMAL y LIVE permiten acciones reales** desde los dispositivos de la red. El lector no envía órdenes al juego, ni activa botones, macros o AFK al recibir datos. Se respeta el TEST MODE guardado en cada navegador. AFK empieza apagado en cada arranque y no se reanuda al cambiar de modo. No uses automatización para evitar la desconexión por inactividad ni macros prohibidas en el juego.
@@ -109,7 +109,7 @@ En **Mining Computer** despliega **MINING INTELLIGENCE // Catálogo y análisis*
 
 ### Mercado UEX opcional (Fases 8E.1 y 8E.2)
 
-1. Cierra la instancia anterior y abre **start-uex.bat** con doble clic (equivale a `start.bat --uex`). Elige **NORMAL** o **LIVE**. El inicio habitual con **start.bat** mantiene UEX desactivado, al igual que DEMO y TEST LOCK.
+1. Abre **start.bat → 2 · LIVE** para habilitar UEX automáticamente (también con `start.bat --live`). En NORMAL sigue siendo opcional: elige **7 → 1** o usa **start-uex.bat**. DEMO y TEST LOCK mantienen las consultas desactivadas.
 2. Abre **MFD → Prospector → Minería → Mining Computer → MINING INTELLIGENCE → CONSULTAR UEX**. El servidor del PC obtiene el [catálogo público de UEX](https://uexcorp.space/api/documentation/id/get_commodities/) por HTTPS, sin clave. UEX recibe la conexión de red, no datos de la partida, perfiles, inventario ni credenciales. No se abren puertos adicionales.
 3. Selecciona un mineral refinado y pulsa **IMPORTAR PRECIO**. Revisa la confirmación: si ya existe ese nombre, se sustituye su precio y se vincula a UEX. **USAR** copia el precio al lote actual. **GUARDAR** conserva el catálogo en un widget propio; la cabina de fábrica sigue siendo temporal.
 4. Para renovar precios, pulsa **CONSULTAR UEX** y después **ACTUALIZAR VINCULADOS**. Solo cambia las referencias UEX del catálogo que tengan precio disponible. Editar un nombre o precio a mano desvincula esa entrada. No se recalculan expediciones ni se modifican automáticamente lotes.
@@ -120,7 +120,7 @@ La caché local en `config/market-cache/` se comparte entre dispositivos. La pri
 
 ### Market Destination Advisor (Fases 8E.3 y 8E.4)
 
-1. Inicia **start-uex.bat** en NORMAL o LIVE. En **MFD → Prospector → Minería → Mining Computer** introduce los SCU en bruto a bordo por mineral y los costes del lote, sin transporte ni refinería. Usa los nombres de minerales refinados del catálogo UEX. Escribe 0 si no hay coste.
+1. Inicia **start.bat → LIVE** o **7 → NORMAL**. En **MFD → Prospector → Minería → Mining Computer** introduce los SCU en bruto a bordo por mineral y los costes del lote, sin transporte ni refinería. Usa los nombres de minerales refinados del catálogo UEX. Escribe 0 si no hay coste.
 2. Para simular refinado, agrega uno o varios métodos en **Mining Intelligence → + MÉTODO**. Define recuperación, tarifa total y minutos. El asesor usa precios por terminal, no necesita precios manuales por mineral.
 3. Abre **MARKET DESTINATION ADVISOR // UEX** debajo de Mining Intelligence. Indica el coste de transporte de cada alternativa (por defecto 0, temporal y común a sus destinos) y pulsa **COMPARAR DESTINOS**. Despliega las terminales para ver fechas, precios y demanda por mineral. La carga se calcula en el navegador y no se envía a UEX.
 
@@ -140,7 +140,7 @@ Prueba las cabinas de fábrica **Reclaimer / Vulture → Salvage y Bodega** o **
 - **Carga:** añade hasta 24 mercancías con volumen, compra y venta por SCU. Indica los gastos totales y el capital para comprobar el margen y los fondos. Si algo no tuvo coste, escribe 0; un precio desconocido no equivale a cero.
 - **Rutas:** planifica hasta 24 tramos con una mercancía por tramo. Cada venta financia la compra siguiente. Marcar un tramo como completado no lo descuenta de la previsión. Revisa avisos de capacidad, fondos y continuidad.
 
-Con **start.bat** puedes trabajar manualmente. Para **CONSULTAR UEX**, usa **start-uex.bat** en NORMAL o LIVE. En carga usa el nombre de producto del catálogo. Salvage y carga comparan terminales que cotizan todo el manifiesto. En rutas indica capacidad, capital, mercancía, gastos y minutos; elige una propuesta para añadirla al plan. Las sugerencias utilizan stock y demanda cuando se conocen. Verifica precios, disponibilidad, atraque y trayecto en el juego: no se calculan distancias ni se ejecutan operaciones. La carga es manual, no telemetría.
+Con **start.bat** puedes trabajar manualmente. Para **CONSULTAR UEX**, elige **LIVE** o **7 → NORMAL**. En carga usa el nombre de producto del catálogo. Salvage y carga comparan terminales que cotizan todo el manifiesto. En rutas indica capacidad, capital, mercancía, gastos y minutos; elige una propuesta para añadirla al plan. Las sugerencias utilizan stock y demanda cuando se conocen. Verifica precios, disponibilidad, atraque y trayecto en el juego: no se calculan distancias ni se ejecutan operaciones. La carga es manual, no telemetría.
 
 ## Landing Assist (Fase 7C.8C)
 
@@ -219,14 +219,14 @@ En una cabina de fábrica los registros son temporales de la pestaña. Para guar
 
 ## Catálogo automático y cabinas por función (Fase 13)
 
-1. Para obtener el catálogo completo, abre **start-uex.bat** y elige **NORMAL** para explorar o **LIVE** para detectar la nave. Entra en **MFD → CABINA**. Si la pestaña ya estaba abierta, usa **RELOAD MFD**. La primera consulta puede tardar unos segundos.
+1. Para obtener el catálogo completo, abre **start.bat** y elige **7 → NORMAL** para explorar o **LIVE** para detectar la nave. Entra en **MFD → CABINA**. Si la pestaña ya estaba abierta, usa **RELOAD MFD**. La primera consulta puede tardar unos segundos.
 2. En **MANUAL**, selecciona por fabricante y nombre. Por ejemplo, **MISC Hull B → SCREEN → Carga** incluye Cargo & Trading y el planificador de rutas. **Argo MOLE → Minería** abre Mining Computer. Las cabinas generadas tienen Puente, Sistemas y una tercera pantalla de operaciones. Las seis cabinas especiales conservan sus puestos originales.
 3. En **LIVE → SHIP TRACKING → AUTO**, dos lecturas compatibles permiten cambiar de cabina en ese dispositivo. El identificador interno del SDK tiene prioridad. Los nombres de clase pueden diferir del catálogo: si el SDK confirma una nave espacial pero su clase es desconocida o ambigua, se usa **Universal**. A pie, en EVA o sin lectura reciente no se intenta cambiar. Puedes elegir otra cabina manualmente.
 4. Para editar, usa **PERSONALIZAR CABINA**. Solo la incorporación confirmada agrega una copia al perfil elegido. AUTO prioriza las copias guardadas; ante varias coincidencias equivalentes, selecciona manualmente. Las plantillas generadas no crean perfiles DECK ni guardan el inventario del juego.
 
 NOVA consulta [UEX /vehicles](https://uexcorp.space/api/documentation/id/get_vehicles/) al cargar el catálogo si no existe una copia válida o han pasado 24 horas. No envía telemetría, nombres personales ni perfiles. Excluye conceptos, complementos y vehículos marcados como terrestres. La función principal es una clasificación orientativa (minería, salvage, médica, exploración, carga, mando, transporte, combate o universal), no una lectura de la actividad actual.
 
-**Sin internet:** se reutiliza la última descarga válida en `config/market-cache/ships-v1.json`. Con **start.bat** no se descarga el catálogo; si aún no hay caché, además de las seis cabinas originales hay diez modelos locales y la cabina universal. Los diseños guardados siguen disponibles aunque falte el catálogo. La demo temporal de cabinas específicas conserva su selección reducida.
+**Sin internet:** se reutiliza la última descarga válida en `config/market-cache/ships-v1.json`. En NORMAL sin UEX no se descarga el catálogo; si aún no hay caché, además de las seis cabinas originales hay diez modelos locales y la cabina universal. Los diseños guardados siguen disponibles aunque falte el catálogo. La demo temporal de cabinas específicas conserva su selección reducida.
 
 ## Cambio de cabina por nave (Fase 7C.6)
 

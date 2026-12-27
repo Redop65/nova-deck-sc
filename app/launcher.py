@@ -11,13 +11,13 @@ def menu():
   NOVA DECK // SC                         v{APP_VERSION}
   ---------------------------------------------------------
   [1] NORMAL   Panel de control sin telemetría
-  [2] LIVE     Controles normales + telemetría de solo lectura
+  [2] LIVE     Controles + telemetría de solo lectura + UEX automático
   [3] DEMO     Instrumentos simulados y perfiles temporales
   [4] TEST     Probar el panel sin enviar acciones
 
   [5] Buscar actualizaciones en GitHub
   [6] DEMO Quantum  Puente 3D con salto simulado
-  [7] Activar UEX para esta sesión y volver al menú (NORMAL o LIVE)
+  [7] Activar UEX para NORMAL y volver al menú
   [0] Salir
   ---------------------------------------------------------
   NORMAL y LIVE permiten teclado y OBS. Solo red privada.

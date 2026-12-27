@@ -234,7 +234,7 @@ function mount({ root, ui, widget, session, confirm, temporary, readMarket }) {
       try {
         const data = await readMarket(controller.signal, "trade");
         if (disposed) return;
-        if (!data.items?.length) throw Error(data.source === "disabled" ? "Inicia start-uex.bat en NORMAL o LIVE." : "Sin datos UEX.");
+        if (!data.items?.length) throw Error(data.source === "disabled" ? "Inicia start.bat y elige LIVE o 7 → NORMAL." : "Sin datos UEX.");
         prices = data.items;
         const names = [...new Set(prices.map(p => p.product))].sort();
         const old = goods.value;

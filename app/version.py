@@ -1,3 +1,3 @@
 """Shared release version for FastAPI, Windows Setup and update checks."""
 
-APP_VERSION = "3.0.0"
+APP_VERSION = "3.0.1"

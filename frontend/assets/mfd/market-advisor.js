@@ -154,7 +154,7 @@ export function createAdvisor({ ui, readMarket, fmt, credits }) {
         catch { return [key, { items: [] }]; }
       }));
       if (disposed) return;
-      if (feeds[0][1].source === "disabled") throw Error("Inicia start-uex.bat en NORMAL o LIVE.");
+      if (feeds[0][1].source === "disabled") throw Error("Inicia start.bat y elige LIVE o 7 → NORMAL.");
       if (!feeds[0][1].items?.length) throw Error("Sin catálogo UEX. Puedes continuar en modo manual.");
       data = Object.fromEntries(feeds.map(([key, result]) => [key, result.items || []]));
       info.textContent = feeds.map(([key, result]) => labels[key] + ": " + (!result.items?.length ? "no disponible" :

@@ -9,6 +9,19 @@ import uvicorn
 from app import launcher, main
 
 
+def test_windows_uex_auto_only_in_live():
+    startup = (Path(__file__).resolve().parents[1] / "start.bat").read_text(encoding="utf-8")
+    assert 'if /I "%~1"=="--live" set "MODE=LIVE"' in startup
+    before, selected = startup.split("\n:selected\n")
+    assert 'set "NOVA_UEX=0"' in before
+    live, other = selected.split('if "%MODE%"=="TEST" (', 1)
+    assert live.startswith('if "%MODE%"=="LIVE" (')
+    locked, normal_live = live.split("  ) else (", 1)
+    assert 'set "NOVA_UEX=1"' in normal_live
+    assert 'set "NOVA_UEX=' not in locked + other
+    assert 'if "%OFFLINE%"=="YES" set "NOVA_OFFLINE=1"' in before
+
+
 def test_windows_live_and_locked_entrypoints():
     root = Path(__file__).resolve().parents[1]
     startup = (root / "start.bat").read_text(encoding="utf-8")
