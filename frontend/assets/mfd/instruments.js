@@ -110,14 +110,14 @@ export const instruments = Object.entries(panels).map(([name, build]) => ({
         (config.description !== undefined && (typeof config.description !== "string" || config.description.length > 500)) ||
         Object.keys(config).some(k => !["title", "description"].includes(k))) throw Error("Configuración de instrumento inválida.");
   },
-  mount({ root, widget, ui, alive, subscribeTelemetry, preview = false }) {
+  mount({ root, widget, ui, alive, subscribeTelemetry, missions, preview = false }) {
     root.dataset.instrument = name;
     ui.header(widget.config.title, widget.config.description);
     const status = ui.node("p", "instrument-source", "Sin telemetría");
     const body = ui.node("div", "instrument-body");
     root.append(status, body);
     const panel = createPanel(body, ui, !preview);
-    const display = build(panel);
+    const display = build(panel, preview ? undefined : missions);
     panel.render({});
     const dispose = subscribeTelemetry?.(widget.kind, ({ source, label, data, shipId }) => {
       if (!alive()) return;

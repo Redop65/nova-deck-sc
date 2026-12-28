@@ -6,6 +6,13 @@ Holographic Bridge: al finalizar puedes abrir start.bat. En MFD selecciona una c
 
 Mission Control: el lector conserva hasta 24 cambios del contrato seguido en memoria para el historial. Al cerrar el servidor se borran. LIVE comparte los textos de misiones con la red privada. Usa start.bat --live --private-missions para verlos solo en el PC. La voz opcional usa frases fijas y una voz local en espanol.
 
+Registro de misiones: hasta 32 seguimientos de 8 objetivos en memoria. Los dispositivos con acceso a los textos pueden corregir destinos durante la sesion. Con UEX activo se consulta el catalogo publico del sistema detectado o elegido. Solo se guardan los catalogos publicos en config/geography-cache, nunca tus contratos.
+MFD > Mission Control > Ruta de misiones: AUTO en el PC o elige Stanton, Pyro o Nyx. Galaxia es un esquema sin escala. Solo rutas internas. Las distancias 4.x son opcionales e historicas.
+Stanton, Pyro y Nyx > Sistema: atlas XYZ local en DEMO y LIVE. Coordenadas de referencia, no GPS. En LIVE con UEX, Actualizar XYZ consulta CitizenHQ solo a peticion y reutiliza la copia de cada sistema durante 24 h.
+Zoom planetario: toca un planeta o seleccionalo. Orbitas muestra lunas; Proximidad, ubicaciones locales. Los accesos Objetivo y Parada no cambian el origen. Volver al sistema restaura la vista.
+Galactic Navigator: Ampliar mapa > Detalles. Mi ubicacion usa la referencia detectada en el PC, no GPS. En celular usa origen manual. Siguiente parada centra el destino, sin confirmarlo. Salir del mapa o Esc vuelve al plan. Las distancias son orbitales.
+Guardar ruta conserva destinos, operaciones, plazos, importes y parametros en el navegador, separados por sistema y modo DEMO/LIVE. Recuperar > Abrir copia recalcula sin reactivar seguimiento. Usa Borrar copia en dispositivos compartidos.
+
 NORMAL y LIVE permiten enviar teclas y controlar OBS desde tu red local. El panel no tiene inicio de sesion. Usa solo redes privadas de confianza. No abras puertos en el router. No uses ciclos automaticos ni macros prohibidas en el juego.
 
 Abre NOVA DECK SC y selecciona 1 NORMAL, 2 LIVE, 3 DEMO, 4 TEST, 5 Buscar actualizaciones o 0 Salir. DEMO, TEST y el acceso directo "NOVA - LIVE solo lectura (red privada)" bloquean las salidas reales de teclado y OBS.

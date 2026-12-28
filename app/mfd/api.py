@@ -16,6 +16,7 @@ from app.mfd.cockpits import factory_cockpits, installed_cockpits
 from app.mfd.designer import DesignerService, ConfirmationRequired
 from app.mfd.templates.service import TemplateService, TemplateConfirmationRequired
 from app.mfd.ships import ROLES, template
+from app.services.geography import SYSTEMS
 
 LIMIT = 2 * 1024 * 1024
 LOGGER = logging.getLogger("nova_deck")
@@ -123,10 +124,66 @@ def install_mfd_api(app):
         return JSONResponse(result, headers={"Cache-Control": "private, no-store",
                                                                   "Cross-Origin-Resource-Policy": "same-origin"})
 
+    private_headers = {"Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "same-origin"}
+
+    def mission_access(request):
+        if not telemetry.available(request) or request.headers.get("X-Nova-Mission") != "collector":
+            raise HTTPException(404, "Panel de misiones no disponible.")
+
+    @router.get("/atlas/{system}")
+    async def system_atlas(system: str, request: Request, refresh: bool = False):
+        mission_access(request)
+        if system not in SYSTEMS:
+            raise HTTPException(404, "Sistema no soportado.")
+        live = telemetry.summary(app.state.telemetry)["source"] == "SC"
+        report = await asyncio.to_thread(app.state.geography.positions.report, system, live=live, refresh=refresh)
+        return JSONResponse(report, headers=private_headers)
+
+    @router.get("/geography/{system}")
+    def geography(system: str, request: Request):
+        mission_access(request)
+        if system not in SYSTEMS:
+            raise HTTPException(404, "Sistema no soportado.")
+        atlas = app.state.geography
+        report = atlas.refresh(system)
+        if report.get("busy"):
+            raise HTTPException(409, "Catálogo actualizándose. Vuelve a consultar en unos segundos.")
+        return JSONResponse(report, headers=private_headers)
+
+    def collection(request):
+        mission_access(request)
+        reader = app.state.telemetry
+        sample = telemetry.summary(reader)
+        if not (telemetry.loopback(request) or app.state.mission_text_lan or sample["source"] == "DEMO"):
+            raise HTTPException(403, "Textos de misiones privados.")
+        if sample["status"] != "LIVE" or reader.collector is None:
+            raise HTTPException(409, "Sin lectura vigente. Espera la reconexión.")
+        return reader.collector
+
+    @router.get("/missions")
+    async def missions(request: Request):
+        # Copy on the telemetry loop; resolve names outside it, without networking.
+        from copy import deepcopy
+        observed = deepcopy(collection(request))
+        result = await asyncio.to_thread(observed.view, app.state.geography)
+        return JSONResponse(result, headers=private_headers)
+
+    @router.post("/missions")
+    async def correct_mission(request: Request):
+        mission_access(request)
+        body = await local_document(request)
+        try:
+            collection(request).edit(body)
+        except LookupError as exc:
+            raise HTTPException(409, "La colección cambió. Recarga antes de confirmar.") from exc
+        except ValueError as exc:
+            raise HTTPException(422, "Revisa la operación y el destino (1–120 caracteres).") from exc
+        return JSONResponse({"ok": True}, headers=private_headers)
+
     @router.get("/telemetry")
     async def read_telemetry(request: Request):
         # The reader belongs to the event loop. No configuration lock or revision.
-        headers = {"Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "same-origin"}
+        headers = private_headers
         if not telemetry.available(request):
             raise HTTPException(404, "Telemetría no disponible.", headers=headers)
         kinds = request.query_params.getlist("instrument")

@@ -1,6 +1,8 @@
 """Read-only contract projection. One bounded journal per telemetry reader."""
 from collections import deque
 
+from app.services.collector import Collector
+
 
 def _text(value, limit=128):
     return " ".join(value.split())[:limit] or None
@@ -10,9 +12,12 @@ class MissionTracker:
     def __init__(self):
         self.history = deque(maxlen=24)
         self.sequence = 0
+        self.collector = Collector()
         self.reset()
 
     def reset(self):
+        self.collector.leave()
+        self.collector.location = ()
         # A reconnect is not evidence that the player dropped a contract.
         self.state = "unknown"
         self.revision = self.key = self.current = None
@@ -26,12 +31,16 @@ class MissionTracker:
             self.reset()
             return
         actor = frame.actor.state
+        # SDK IDs stay in memory and are never interpreted as UEX numeric IDs.
+        self.collector.location = tuple((loc.id[:128], _text(loc.display_name))
+                                        for loc in actor.location.hierarchy[:8])
         if not actor.HasField("tracked_contract"):
             if self.state == "idle":
                 return
             if self.current:
                 self._record("untracked", at)
-            self.reset()
+            self.collector.leave()
+            self.revision = self.key = self.current = None
             self.state = "idle"
             return
 
@@ -53,12 +62,15 @@ class MissionTracker:
         }
         # Definition IDs may repeat across accepts. Never expose them to clients.
         key = d.contract_id[:256] or (item["title"], item["giver"])
-        changed = self.key != key
+        changed = self.key != key or (self.current is not None and (
+            self.current["endsAt"] != item["endsAt"] or
+            (item["completed"] or 0) < (self.current["completed"] or 0)))
         self.revision, self.state = tracked.revision, "active"
         if not changed and item == self.current:
             return
         self.key, self.current = key, item
         self._record("tracked" if changed else "updated", at)
+        self.collector.observe(item, self.sequence, at, changed)
 
     def project(self, *, text, now_ms):
         def public(item):
@@ -69,6 +81,8 @@ class MissionTracker:
 
         result = {"state": self.state, "restricted": not text,
                   "history": [public(entry) for entry in self.history]}
+        if text:
+            result["collectionRevision"] = self.collector.revision
         if self.state == "active":
             result.update(public(self.current))
             end = self.current["endsAt"]

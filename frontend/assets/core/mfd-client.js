@@ -5,6 +5,21 @@ export function createMfdClient({ requestJson }) {
   }
   function dataPath(scope) { return `${screenPath(scope)}/widgets/${encodeURIComponent(scope.widgetId)}/data`; }
   return {
+    missions: {
+      positions: (system, refresh, signal) => requestJson("/api/mfd/atlas/" + encodeURIComponent(system) + (refresh ? "?refresh=true" : ""), {
+        signal, cache: "no-store", mode: "same-origin", headers: { "X-Nova-Mission": "collector" },
+      }),
+      read: signal => requestJson("/api/mfd/missions", {
+        signal, cache: "no-store", mode: "same-origin", headers: { "X-Nova-Mission": "collector" },
+      }),
+      geography: (system, signal) => requestJson("/api/mfd/geography/" + encodeURIComponent(system), {
+        signal, cache: "no-store", mode: "same-origin", headers: { "X-Nova-Mission": "collector" },
+      }),
+      edit: (change, signal) => requestJson("/api/mfd/missions", {
+        method: "POST", signal, mode: "same-origin", body: JSON.stringify(change),
+        headers: { "Content-Type": "application/json", "X-Nova-Mission": "collector" },
+      }),
+    },
     readMarket(signal, resource = "minerals") {
       return requestJson("/api/mfd/market/" + encodeURIComponent(resource), {
         signal, cache: "no-store", mode: "same-origin", headers: { "X-Nova-Market": "catalog" },

@@ -77,6 +77,22 @@ def test_offline_and_daily_check(monkeypatch, tmp_path):
     assert not updates.check() and calls == [1, 1]
 
 
+@pytest.mark.parametrize("age,recent", [(-30, False), (-2, True), (-0.01, True),
+                                         (0, True), (86399, True), (86400, False)])
+def test_check_timestamp_skew_and_expiry(tmp_path, monkeypatch, age, recent):
+    stamp = tmp_path / ".update-check"
+    stamp.touch()
+    now = stamp.stat().st_mtime + age
+    monkeypatch.setattr(updates.time, "time", lambda: now)
+    assert updates.checked_recently(stamp) is recent
+
+
+def test_missing_daily_marker_does_not_block_check():
+    stamp = Mock()
+    stamp.stat.side_effect = FileNotFoundError()
+    assert not updates.checked_recently(stamp)
+
+
 @pytest.mark.parametrize("url", ["http://github.com/a", "https://github.com.example.invalid/a", "file:///test"])
 def test_untrusted_redirect(url):
     with pytest.raises(ValueError):

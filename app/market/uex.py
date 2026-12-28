@@ -104,8 +104,9 @@ def observations(payload, kind):
 
 
 class CachedFeed:
-    def __init__(self, directory, *, enabled, offline, loader, clock, filename, normalize, ttl):
-        self.path = directory / "market-cache" / filename
+    def __init__(self, directory, *, enabled, offline, loader, clock, filename, normalize, ttl,
+                 cache_dir="market-cache"):
+        self.path = directory / cache_dir / filename
         self.normalize = normalize
         self.ttl = ttl
         self.enabled = enabled
@@ -127,7 +128,7 @@ class CachedFeed:
         except (OSError, ValueError, TypeError, KeyError, RecursionError):
             return
 
-    def catalog(self):
+    def catalog(self, *, allow_download=True):
         if not self.enabled:
             return {"source": "disabled", "items": []}
         with self.lock:
@@ -137,7 +138,7 @@ class CachedFeed:
             if self.snapshot and self.snapshot[0] > now:
                 self.snapshot = None
             source = "cache"
-            if (not self.offline and now >= self.retry and
+            if (allow_download and not self.offline and now >= self.retry and
                     (not self.snapshot or now - self.snapshot[0] >= self.ttl)):
                 try:
                     payload = self.loader()

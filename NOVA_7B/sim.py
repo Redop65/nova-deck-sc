@@ -111,11 +111,14 @@ class Simulation:
                 contract.revision = self.index // 400 + 1
                 if phase % 400 == 0 or first:
                     d = contract.details
-                    d.title, d.giver_name = "Suministros orbitales", "Logística"
+                    second = (self.index // 1600) % 2
+                    d.title, d.giver_name = ("Repuestos" if second else "Suministros orbitales"), "Logística"
                     d.objectives_completed, d.objectives_total = phase // 400, 3
                     d.ends_at_unix_ms = deadline
-                    d.current_objective.text = ("Recoge los suministros", "Viaja a la estación",
-                                                "Entrega los suministros", "")[phase // 400]
+                    objectives = (("Recoge los suministros en Port Tressler", "Viaja a Area18",
+                                   "Entrega los suministros en Area18", ""),
+                                  ("Collect parts at Lorville", "Travel to Orison", "Deliver to Orison", ""))
+                    d.current_objective.text = objectives[second][phase // 400]
             # Demo stream only. Keep the base frame useful for missing-field tests.
             if f.vehicle.state.HasField("flight"):
                 for key in ("coupled", "esp", "gravity_compensation", "g_safe", "cruise_mode",

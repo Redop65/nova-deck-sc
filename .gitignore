@@ -20,3 +20,4 @@ dist/
 config/.update-check
 config/.offline
 config/market-cache/
+config/geography-cache/

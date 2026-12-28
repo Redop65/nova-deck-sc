@@ -189,8 +189,13 @@ def summary(service, instruments=(), *, local=False, flight=False, mining=False,
             result["instruments"] = {kind: _instrument(kind, data, view, local)
                                      for kind in dict.fromkeys(instruments) if kind in INSTRUMENTS}
             if "telemetry-mission" in instruments:
-                result["instruments"]["telemetry-mission"] = service.mission_view(
-                    text=local or mission_text or source == "DEMO")
+                mission = service.mission_view(text=local or mission_text or source == "DEMO")
+                if not mission.get("restricted", True):
+                    mission["quantum"] = _numbers(data, ("qt", "eta", "distance"))
+                    mission["quantum"]["traveling"] = data.get("drive") == "TRAVELING"
+                if local and service.collector:
+                    mission["location"] = [name for _, name in service.collector.location if name]
+                result["instruments"]["telemetry-mission"] = mission
         return {**result, "age": age, "receivedAt": received.astimezone(timezone.utc).isoformat(), "data": values}
     except Exception:
         # Isolate reader failures from manual widgets and from the request log.

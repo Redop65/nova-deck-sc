@@ -647,11 +647,12 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
     const screenIds = ["bridge", "systems"].map(key => shipId + "-cockpit-" + key + suffix);
     return { shipId, profileId, screenIds, bridgeId: screenIds[0] };
   }
-  function following(cockpits, delayed) {
+  function following(cockpits, delayed, withSelector = false) {
     const deviceStorage = storage(), tabStorage = storage(), nav = navigation.createNavigation({ deviceStorage, tabStorage });
     nav.setDeckPage("default", "combat");
     const nodes = Object.fromEntries(["root", "profileSelect", "screenSelect", "heading", "profileName", "followSelect", "shipStatus", "designOpen"].map(key => [key, node()]));
     const observers = new Set(), mounts = [], calls = [];
+    if (withSelector) nodes.cabinSelect = {...node(), parentElement: node()};
     const widgetHost = { unmount() {}, renderLayout() {}, mount(args) { mounts.push(args); } };
     function result(profileId) {
       return { profileId, cockpits, telemetryAvailable: true, screens: [screen(), ...cockpits.filter(c => c.profileId === profileId).flatMap(c => c.screenIds.map(screen))] };
@@ -678,6 +679,43 @@ export async function runMfdContracts({ navigation, mfd, layout, telemetry, clie
     equal(result.factoryScreens[0].name, "MISC Hull B // Puente");
     equal(result.cockpits[0].bridgeId, "f-" + key);
     equal(data.factoryScreens, []);
+  });
+  await test("Mission Control: generated ships, ID collisions, profiles and DEMO duplicates", () => {
+    const model = { id: "uex103", name: "Hull B", role: "cargo" };
+    const other = cabin("reclaimer", "extra");
+    const saved = {...screen("mission-factory-uex103-cockpit-bridge"),widgets:[{kind:"telemetry-mission"}]};
+    const payload = {profileId:"default", screens:[saved], cockpits:[other], factoryScreens:[],
+      shipRegistry:{models:[model],layouts:{cargo:[{...screen("base-cockpit-bridge"),name:"Base // Puente"}]}}};
+    equal(mfd.expandRegistry(payload).factoryScreens.length, 1);
+    const result = mfd.expandRegistry({...payload, telemetryAvailable:true});
+    equal(result.factoryScreens.length, 2);
+    const mission = result.factoryScreens[1];
+    equal(mission.name,"Hull B // Mission Control");
+    assert(mission.id !== saved.id && result.cockpits[1].screenIds.includes(mission.id));
+    equal(Object.keys(mission.layouts).length,5);
+    equal(result.cockpits[0].screenIds.length,2);
+    equal(result.screens,[saved]); equal(payload.factoryScreens,[]);
+  });
+  await test("Mission Control: stays in AUTO for saved and stock cockpits, independent from DECK", async () => {
+    for (const factory of [true,false]) {
+      const ship = {...cabin("reclaimer"), factory, name:"Reclaimer"};
+      const f = following([ship,cabin("polaris")], null, true);
+      await f.view.mount();
+      assert(f.screenSelect.children.some(o => o.textContent === "Mission Control"));
+      f.set("followSelect","auto");
+      await f.detect("reclaimer");
+      const mission = f.screenSelect.children.find(o => o.textContent === "Reclaimer // Mission Control");
+      assert(mission);
+      f.set("screenSelect",mission.value);
+      await f.detect("reclaimer");
+      equal(f.screenSelect.value,mission.value);
+      assert(f.nav.snapshot().mfdFollow);
+      equal(f.mounts[f.mounts.length-1].factoryScreen.widgets.map(w => w.kind),["telemetry-mission"]);
+      equal(ship.screenIds.length,2);
+      await f.detect("polaris");
+      equal(f.screenSelect.value,"polaris-cockpit-bridge");
+      equal(f.nav.deckPage("default"),"combat");
+    }
   });
   await test("AUTO follows registry IDs and prefers edited cabins", async () => {
     const factory = {...cabin("uex103","default","-factory"),factory:true,name:"MISC Hull B"};

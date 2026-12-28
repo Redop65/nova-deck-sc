@@ -4,7 +4,7 @@ import { createDataSession } from "./data-session.js";
 import { createLayoutRenderer } from "./layout-renderer.js";
 
 export function createWidgetHost({ root, empty, summary, document, loadRuntime, readData, writeData, execute, executionContext,
-  confirm = () => false, getWidth, registry = createWidgetRegistry(), subscribeTelemetry, readMarket }) {
+  confirm = () => false, getWidth, registry = createWidgetRegistry(), subscribeTelemetry, readMarket, missions }) {
   let generation = 0, active = false, widgets = [], screen = null, variant = "desktop", resources = [];
   const cards = new Map(), layout = createLayoutRenderer({ root, getWidth });
   const sessions = new Map();
@@ -29,6 +29,7 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
   }
   function clear() {
     ++generation; active = false;
+    layout.clear();
     for (const resource of resources.splice(0)) { try { resource.dispose?.(); } catch { /* Dispose neighbours even after failure. */ } }
     root.replaceChildren(); root.hidden = true; cards.clear(); widgets = []; screen = null;
     if (empty) empty.hidden = false;
@@ -69,6 +70,7 @@ export function createWidgetHost({ root, empty, summary, document, loadRuntime, 
             : createDataSession({ scope, definition, datum: widget.datum, revision: result.revision, readData, writeData, alive });
           const instance = type.capabilities.includes("read-telemetry") || type.capabilities.includes("read-market")
             ? type.mount({ root: card, widget, ui, alive, subscribeTelemetry, session, confirm,
+                missions: widget.kind === "telemetry-mission" && result.revision !== "local-preview" ? missions : undefined,
                 readMarket: (widget.kind === "mining-computer" || type.capabilities.includes("read-market")) && result.revision !== "local-preview" ? readMarket : undefined,
                 temporary: Boolean(factoryScreen) || result.revision === "local-preview",
                 preview: result.revision === "local-preview",

@@ -31,7 +31,7 @@ function diagram(root, ui, remember) {
   warning.setAttribute("role", "status");
   stage.append(canvas, phase, hint);
   hud.append(stage);
-  root.append(toolbar, warning, hud);
+  root.append(toolbar, hud, warning);
   let renderer, top = false, previous;
   let sample = { drive: null, spool: null, calibration: null, progress: null };
 

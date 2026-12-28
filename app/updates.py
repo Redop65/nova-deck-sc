@@ -119,10 +119,19 @@ def remember_check(stamp):
         print("Consulta completada, pero no se pudo guardar la fecha en config. Revisa permisos de escritura.")
 
 
+def checked_recently(stamp):
+    try:
+        modified = stamp.stat().st_mtime
+    except OSError:
+        return False
+    # Windows can round the file timestamp slightly ahead of the process clock.
+    # A larger clock correction must not suppress future checks indefinitely.
+    return -2 <= time.time() - modified < 86400
+
+
 def check(automatic=False):
     stamp = STATE / ".update-check"
-    if automatic and ((STATE / ".offline").exists() or
-                      (stamp.is_file() and 0 <= time.time() - stamp.stat().st_mtime < 86400)):
+    if automatic and ((STATE / ".offline").exists() or checked_recently(stamp)):
         return False
     print(f"NOVA DECK {APP_VERSION} | Buscando actualizaciones en GitHub...")
     update = latest()

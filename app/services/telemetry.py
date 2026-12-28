@@ -151,6 +151,11 @@ class TelemetryService:
         tracker = getattr(self._reader, "missions", None)
         return tracker.project(text=text, now_ms=time_ns() // 1_000_000) if tracker else {}
 
+    @property
+    def collector(self):
+        tracker = getattr(self._reader, "missions", None)
+        return tracker.collector if tracker else None
+
     def snapshot(self, *, flight=False) -> dict:
         """Return a detached, filtered view. Call from the owning event loop."""
         view = self._reader.snapshot() if self._reader is not None else {}

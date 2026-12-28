@@ -10,6 +10,8 @@ from tools.preview import isolated_preview
 
 sim = pytest.importorskip("NOVA_7B.sim")
 KIND = "telemetry-mission"
+HEADERS = {"X-Nova-Mission": "collector"}
+JOURNAL = "/api/mfd/missions"
 
 
 def frame(seq, revision=1, title=None):
@@ -93,10 +95,44 @@ def test_contract_endpoint_privacy_and_expiry(app_factory, lan, allow):
         assert "internal-id" not in response.text
         assert ("Private" in response.text) == (not lan or allow)
         assert data["restricted"] == (lan and not allow)
+        assert ("quantum" in data) == (not lan or allow)
+        if "quantum" in data:
+            assert set(data["quantum"]) == {"qt", "eta", "distance", "traveling"}
+        assert ("location" in data) == (not lan)
+        journal = client.get(JOURNAL, headers=HEADERS)
+        assert journal.status_code == (403 if lan and not allow else 200)
+        assert ("Private" in journal.text) == (not lan or allow)
+        assert "internal-id" not in journal.text
+        assert client.get(JOURNAL).status_code == 404
         assert "Private" not in client.get("/api/backup/export").text
         assert client.get(url, headers={"Origin": "http://example.org"}).status_code == 404
         reader.clock = lambda: 5
         assert "instruments" not in client.get(url).json()
+        assert client.get(JOURNAL, headers=HEADERS).status_code != 200
+
+
+def test_manual_session_correction_and_conflict(app_factory):
+    app = app_factory()
+    service = TelemetryService("live")
+    reader = service._reader = _make_reader(False)
+    reader.clock = lambda: 1
+    reader.process(frame(1, title="Test"))
+    with local_client(app) as client:
+        app.state.telemetry = service
+        geo = "/api/mfd/geography/"
+        assert client.get(geo + "Earth", headers=HEADERS).status_code == 404
+        assert client.get(geo + "Stanton", headers=HEADERS).json()["places"] > 0
+        data = client.get(JOURNAL, headers=HEADERS).json()
+        change = dict(revision=data["revision"], step=1, action="delivery", destination="Lorville")
+        assert client.post(JOURNAL, headers=dict(HEADERS, Origin="https://example.org"), json=change).status_code == 404
+        for invalid in ({"step": True}, {"destination": " "}, {"action": "run"}, {"extra": 1}):
+            assert client.post(JOURNAL, headers=HEADERS, json=change | invalid).status_code == 422
+        assert client.post(JOURNAL, headers=HEADERS, json=change).status_code == 200
+        assert client.post(JOURNAL, headers=HEADERS, json=change).status_code == 409
+        step = client.get(JOURNAL, headers=HEADERS).json()["records"][0]["steps"][0]
+        assert step["confidence"] == "manual" and step["destination"] == "Lorville"
+        assert step["text"] == "Private destination"
+        assert "Private destination" not in client.get("/api/backup/export").text
 
 
 def test_demo_contract_is_in_temporary_cockpit(tmp_path):

@@ -1,7 +1,7 @@
 // Navigation view. Catalogue and widget host injected; no execution or timers.
 import { createCockpitFollow } from "./cockpit-follow.js";
 
-export function expandRegistry(result) {
+function expandShips(result) {
   const registry = result.shipRegistry;
   if (!registry) return result;
   const factoryScreens = [...result.factoryScreens], cockpits = [...result.cockpits];
@@ -18,6 +18,42 @@ export function expandRegistry(result) {
       bridgeId: screenIds[0], screenIds });
   }
   return { ...result, shipRegistry: null, factoryScreens, cockpits };
+}
+
+// A runtime station belongs to its own bridge so AUTO can keep following the
+// ship. It never enters a template, the designer, or the stored screen list.
+export function expandRegistry(payload) {
+  const result = expandShips(payload);
+  if (!result.telemetryAvailable) return result;
+  const factoryScreens = [...(result.factoryScreens || [])];
+  const screens = new Map([...result.screens, ...factoryScreens].map(s => [s.id, s]));
+  const widget = { id: "telemetry-mission", kind: "telemetry-mission", version: 1,
+    config: { title: "Mission Computer" } };
+  const grid = { columns: 4, rows: 7, items: [{ widgetId: widget.id, x: 0, y: 0, width: 4, height: 7 }] };
+  const layouts = Object.fromEntries(["phone-portrait", "phone-landscape", "tablet-portrait", "tablet-landscape", "desktop"]
+    .map(variant => [variant, grid]));
+  function station(ids, bridge, label) {
+    if (ids.some(id => screens.get(id)?.widgets?.some(w => w.kind === widget.kind))) return null;
+    let id = "mission-" + bridge;
+    while (screens.has(id)) id = "f-" + id;
+    const entry = { id, name: label ? label + " // Mission Control" : "Mission Control",
+      description: "Contratos, objetivos y ruta de misiones en Stanton · Solo lectura.",
+      universalMission: true, widgets: [widget], layouts };
+    screens.set(id, entry);
+    factoryScreens.push(entry);
+    return id;
+  }
+  const members = new Set();
+  const cockpits = (result.cockpits || []).map(cabin => {
+    if (cabin.profileId !== result.profileId) return cabin;
+    for (const id of cabin.screenIds) members.add(id);
+    const label = cabin.name || screens.get(cabin.bridgeId)?.name.split(" //")[0] || cabin.shipId;
+    const id = station(cabin.screenIds, cabin.bridgeId, label);
+    return id ? { ...cabin, screenIds: [...cabin.screenIds, id] } : cabin;
+  });
+  const personal = result.screens.filter(s => !members.has(s.id));
+  if (personal.length || !screens.size) station(personal.map(s => s.id), "standalone", "");
+  return { ...result, factoryScreens, cockpits };
 }
 
 export function createMfdView({ root, profileSelect, screenSelect, heading, profileName, navigation, getProfiles, getDefaultProfile,
@@ -40,10 +76,10 @@ export function createMfdView({ root, profileSelect, screenSelect, heading, prof
   }
   function stations(id) {
     const cabin = currentCabin(id);
-    if (factoryNotice) factoryNotice.hidden = !factory.has(id);
+    if (factoryNotice) factoryNotice.hidden = !factory.has(id) || !!factory.get(id).universalMission;
     if (cabinSelect) cabinSelect.value = cabin?.bridgeId || "";
     options(screenSelect, !cabinSelect ? screens : screens.filter(s =>
-      cabin ? cabin.screenIds.includes(s.id) : !factory.has(s.id) && !currentCabin(s.id)));
+      cabin ? cabin.screenIds.includes(s.id) : (!factory.has(s.id) || s.universalMission) && !currentCabin(s.id)));
     screenSelect.value = id;
   }
   let mounted = false, generation = 0, screens = [], selectedProfile = null;

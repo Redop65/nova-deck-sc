@@ -4,7 +4,7 @@ Panel táctil local para Star Citizen con controles DECK e instrumentos MFD desd
 
 ## Descargar NOVA DECK 3 para Windows
 
-En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-3.1.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
+En [Releases](https://github.com/Redop65/nova-deck-sc/releases/latest) descarga **NOVA-Deck-SC-3.2.0-win64.exe** (o la versión posterior). Es para Windows 10/11 x64. Incluye Python, interfaz gráfica, OBS WebSocket cliente y el lector opcional. No necesitas instalar Python, Git ni ejecutar comandos. Es un proyecto gratuito e independiente, sin respaldo ni soporte de RSI o Cloud Imperium Games. El instalador no está firmado digitalmente.
 
 1. Cierra NOVA, ejecuta el instalador y revisa la información de uso y privacidad. Se instala para tu usuario en `%LOCALAPPDATA%\Programs\NOVA Deck SC`.
 2. Abre **NOVA DECK SC** desde el escritorio o Inicio, escribe el número del modo y pulsa **Enter**. No abras dos servidores sobre una misma configuración. La telemetría no ejecuta acciones. Respeta las [condiciones del SDK](NOVA_7A/RSI-LICENSE.txt); no uses automatización del juego ni macros prohibidas.
@@ -33,15 +33,108 @@ El instalador ofrece abrir **start.bat** al finalizar. Los accesos principales d
 
 ### Mission Control · v3.1.0
 
-**Prueba sin juego:** en `start.bat` elige **3 · DEMO**, abre MFD → Default → MANUAL → MIS PANTALLAS → SCREEN → Mission Control. El ejemplo simula una entrega con tres objetivos y un intervalo sin seguimiento. No escribe en tus perfiles.
+**Prueba sin juego:** en `start.bat` elige **3 · DEMO**, abre MFD → Default → MANUAL → MIS PANTALLAS → SCREEN → Mission Control. El ejemplo alterna dos contratos simulados en español e inglés con un intervalo sin seguimiento. No escribe en tus perfiles.
 
-**Uso real:** inicia **2 · LIVE** y sigue un contrato en Star Citizen. En **MFD → DESIGN MFD**, elige una pantalla propia o crea una. En **WIDGET LIBRARY → MISSION CONTROL** agrega **Mission Computer**, ajusta su tamaño y guarda. No se añade automáticamente a tus cabinas. La vista previa del diseñador siempre es simulada y silenciosa.
+**Universal Mission Control · 14B.3.1:** inicia **2 · LIVE** o **3 · DEMO**, abre **MFD** y elige **SCREEN → [nave] // Mission Control**. Puedes mantener **SHIP TRACKING → AUTO**. En LIVE sigue un contrato en el juego. La pantalla incluye **Registro de misiones** y **Ruta de misiones** cuando hay lectura vigente y permiso para ver los textos.
+
+La pantalla se genera al abrir el MFD para cabinas de fábrica, generadas por catálogo y personalizadas, sin modificar perfiles ni plantillas. Si una cabina ya contiene **Mission Computer**, usa la pantalla donde lo colocaste. Lo mismo se aplica dentro de **MIS PANTALLAS**. Para diseñar una vista propia sigue disponible **DESIGN MFD → WIDGET LIBRARY → MISSION CONTROL → Mission Computer**. La vista previa del diseñador siempre es simulada y silenciosa.
 
 - El lector observa únicamente el contrato que sigues, no la lista completa de aceptados. Muestra título, contratante, objetivo prioritario visible y recuento de objetivos visibles cuando el juego los proporciona. Si cambia la revisión y todavía no llegó su detalle, aparece «Recibiendo objetivo…».
 - El contador se calcula con la fecha límite del juego y el reloj del PC. «Plazo alcanzado», «Fin de seguimiento» y un progreso completo **no** certifican éxito, abandono, pago ni fracaso. Sin señal vigente se ocultan las lecturas. No se ejecutan acciones.
 - **Historial de sesión**: hasta 24 cambios en memoria del lector del PC, con hora de observación. No se guardan en disco, perfiles, backups o UEX. Cierra el servidor para borrarlos. Una reconexión puede iniciar una nueva observación.
 - **VOZ OFF**: pulsa para habilitar avisos de seguimiento, cambios y plazo (5 minutos, 1 minuto y vencimiento). Son frases fijas; no se lee el texto del juego. Solo usa voces locales en español. Si falta una, instala una voz española en el dispositivo y vuelve a pulsar. Funciona mientras el widget está abierto y la pestaña visible, con un solo emisor por pestaña. Al salir de la pantalla se desactiva.
 - **Privacidad**: al elegir **2 · LIVE** o ejecutar `start.bat --live`, cualquier dispositivo con acceso al panel puede leer los textos del contrato, incluidos los destinos y el historial. Usa solo una red privada de confianza. Con `start.bat --live --private-missions` los textos quedan en el PC (`http://127.0.0.1:8765`) y la LAN recibe progreso, plazo e historial sin textos. En LIVE con TEST LOCK los textos siguen siendo privados salvo que añadas `--mission-text-lan`. No abras puertos públicos.
+
+#### Registro de misiones y catálogo geográfico · 14B.1–14B.2
+
+En **Mission Computer → Registro de misiones** puedes revisar varios seguimientos observados en esta sesión. Prueba en DEMO: espera el cambio de Port Tressler a Area18, pulsa **Revisar**, ajusta la operación o el destino y pulsa **Confirmar**. Pasados unos 80 segundos empieza el segundo contrato. En LIVE, sigue cada contrato en el juego para que NOVA lo observe.
+
+- **Sugerencia** identifica una recogida, entrega o visita por palabras en español o inglés y un único lugar reconocido. Si faltan datos o hay varios candidatos, revisa el texto original. Una corrección **Manual** no cambia el contrato ni demuestra que hayas realizado la operación.
+- El PC conserva en memoria los últimos 32 seguimientos y hasta 8 objetivos por seguimiento, aparte del historial de 24 cambios. Volver a seguir un contrato puede crear otra entrada. Los dispositivos autorizados a ver los textos comparten las correcciones hasta que se cierre el servidor. Si cambió el registro, **Recargar registro** descarta el borrador; revisa antes de confirmar de nuevo. La ubicación del jugador del registro solo se muestra en el PC. Con `--private-missions` la LAN no puede leer ni editar el registro LIVE.
+- Con UEX habilitado se consulta el sistema del planificador (inicialmente el detectado o Stanton). En **Registro de misiones → Consultar catálogo** puedes consultar otro sistema sin cambiar el recorrido. Solo se solicitan catálogos públicos completos por sistema: órbitas, terminales y distancias. UEX recibe el identificador del sistema consultado, no tu ubicación precisa, textos, correcciones ni identificadores del SDK. Los datos públicos se reutilizan en `config/geography-cache/` (terminales 12 h, órbitas y distancias 24 h). Sin conexión se usa la última copia válida o una lista mínima de nombres. DEMO está aislada de la red externa.
+- El contador indica pares orbitales dirigidos de referencia frente al total utilizable. Solo se consideran de referencia datos 5.x con caché vigente y órbitas identificadas. Un par antiguo o ausente no equivale a distancia cero.
+
+#### Optimización multisistema y mapa galáctico · 14C.1–14C.2
+
+Abre **MFD → SCREEN → Mission Control → Ruta de misiones**. Cada vista elige su sistema sin cambiar la cabina, el perfil ni la navegación de otro dispositivo.
+
+- **AUTO** detecta Stanton, Pyro o Nyx en la jerarquía de ubicación que recibe el PC. Un punto de salto no identifica el sistema del jugador. En el celular, o si no hay lectura inequívoca, elige el sistema y el origen manualmente. Si tienes objetivos seleccionados, guarda tu ruta antes de confirmar el cambio.
+- **Galaxia** muestra los tres sistemas sin escala. Toca uno para explorarlo o usa los botones superiores. El verde identifica la detección y el ámbar el sistema de planificación. **Sistema** muestra cuerpos, estaciones, ciudades y puntos de salto disponibles. Toca un marcador o elige **Explorar ubicaciones → Usar como origen**. Ninguna línea representa una trayectoria segura ni una conexión interestelar.
+- En **LIVE**, el cálculo usa por defecto distancias UEX 5.x. Si hay cobertura anterior puedes marcar **Permitir distancias históricas 4.x**. Usarás referencias aproximadas de otra versión; se indican con línea discontinua y versión en el itinerario. Desmarcar la opción detiene el seguimiento para recalcular. La autorización no se guarda ni pasa a otro sistema. Ni siquiera esta opción admite catálogos vencidos.
+- Si Pyro solo presenta referencias 4.x, decide si quieres habilitarlas. En Nyx, si Levski u otro destino no tiene órbita validada, aparece sin referencia: no se asigna a una órbita vecina. Prueba **Actualizar catálogo**. Un enlace ausente no se inventa ni se deduce invirtiendo el sentido del viaje.
+- **Prueba en DEMO:** selecciona Pyro y marca recogida en Checkmate Station, visita a Orbituary y entrega en Ruin Station. Pulsa **Optimizar ruta**. Repite en Nyx con Delta, Alpha y Theta. Cada ejemplo da 85 Gm con su origen inicial. Son ejemplos locales con distancias ficticias; el registro de la simulación sigue mostrando los contratos de Stanton.
+
+#### Atlas XYZ de Stanton, Pyro y Nyx · 14C.2.1A–C
+
+En **MFD → Mission Control → Ruta de misiones**, elige **Stanton**, **Pyro** o **Nyx** y usa la vista **Sistema**. DEMO y LIVE comparten la cartografía de referencia, disponible sin conexión. Cada estrella tiene un origen XYZ y una escala propios: no compares coordenadas de sistemas distintos.
+
+| Sistema | Base local | Qué encontrarás |
+| --- | ---: | --- |
+| [Stanton](https://citizenhq.space/api/v1/positions?system=stanton) | 28 | Estrella, 4 planetas, 12 lunas, 4 ciudades, 4 estaciones y 3 saltos. |
+| [Pyro](https://citizenhq.space/api/v1/positions?system=pyro) | 26 | Estrella, 6 planetas, 6 lunas, 11 estaciones y 2 saltos. Pyro IV se agrupa con Pyro V; puedes consultar cada uno por separado. Checkmate Station corresponde a Checkmate. |
+| [Nyx](https://citizenhq.space/api/v1/positions?system=nyx) | 19 | Estrella, 3 planetas, 13 estaciones y puntos de tránsito, y 2 saltos. Levski tiene coordenadas propias; no se le asignan a Delamar. |
+
+- **Explorar ubicaciones** muestra el cuerpo de referencia y X/Y/Z en km desde la estrella. En **2D Eco → Centrar**, +X apunta a la derecha y +Y hacia arriba; en 3D se proyecta también Z. Los círculos indican radios de referencia, no órbitas calculadas. Los símbolos no representan tamaños reales. Las ciudades, estaciones y lunas se agrupan junto a su planeta por la escala. El nombre secundario puede cambiar con la selección, el origen o la ruta.
+- **Solo consulta** identifica lugares del atlas que no están en el catálogo del planificador. Una parada del itinerario sin XYZ no se dibuja ni se une a través de una ubicación ficticia. El verde identifica el lugar por nombre, no las coordenadas de la nave. Los puntos son estáticos, no siguen la rotación de las superficies ni representan telemetría GPS. El proveedor no indica la versión del juego en esta respuesta.
+- **◇** marca estaciones independientes y **⬡** puntos de salto. Al mostrar una ruta, se ocultan algunas etiquetas secundarias para no cubrirla. Puedes seguir tocando sus símbolos o consultar el nombre completo desde el selector.
+- **Actualizar XYZ · CitizenHQ** aparece en LIVE con UEX habilitado y conexión permitida. Solo al pulsarlo, el PC puede consultar por HTTPS el catálogo público del sistema elegido. El proveedor recibe el nombre del sistema, no la posición de tu nave, contratos ni perfiles. La fuente es comunitaria: [CitizenHQ](https://citizenhq.space/api) — Daten via UEX Corp, SC Trade Tools, scunpacked & Star Citizen Wiki. Esta consulta es independiente de **Actualizar catálogo** (UEX). DEMO no consulta CitizenHQ.
+- NOVA convierte metros a km, verifica sistema, jerarquías y puntos de referencia, y reutiliza el catálogo válido durante 24 h en `config/geography-cache/`. Si falla, conserva la copia anterior señalando su antigüedad o usa la base local redondeada al km. Si la interfaz no recibe el atlas del servidor, indica **Sin escala**. La geometría no crea nuevos tramos ni modifica las distancias UEX, los costes ni los ejemplos simulados.
+- **Prueba en DEMO:** marca la recogida en Port Tressler y la visita a Area18, pulsa **Optimizar ruta** y alterna 3D y 2D Eco. El ejemplo usa 60 Gm simulados. A igual cámara, calcular o limpiar la ruta no mueve los planetas. Selecciona Lorville y comprueba que pertenece a Hurston.
+
+#### Zoom planetario · 14C.2.1D
+
+En **MFD → Mission Control → Ruta de misiones → Sistema**, toca un planeta o elige **Zoom planetario**. También puedes elegir una ubicación en **Explorar ubicaciones** y pulsar **Acercar** si tiene un cuerpo asociado. Funciona en 3D y 2D Eco, con el atlas local o actualizado. La vista es temporal e independiente por dispositivo.
+
+- **Órbitas** muestra lunas y otros cuerpos asociados. Toca una luna para explorar sus ubicaciones. **Proximidad** muestra ciudades, estaciones y puestos del cuerpo elegido. Si solo hay una escala con datos, se abre directamente. Si no hay lugares asociados, NOVA lo indica: no coloca estaciones independientes de Nyx sobre un planeta.
+- **Explorar ubicaciones** filtra los nombres por el entorno actual, incluidas las lunas del planeta. Úsalo para separar puntos muy próximos. La distancia y **ΔXYZ** se calculan desde el centro del cuerpo, no desde tu nave. Los anillos son guías; el tamaño del globo es simbólico. Un marcador orbital puede agrupar destinos de su cuerpo. Las líneas locales solo unen paradas consecutivas con coordenadas propias visibles en esa escala.
+- **◎ Objetivo** localiza un destino reconocido del registro. **Parada N** conserva el número del itinerario optimizado. Pulsar estos accesos solo explora el mapa: no avanza la misión, no recalcula la ruta ni cambia el origen. Para esto último usa **Usar como origen** en un lugar admitido por el planificador.
+- La flecha con el nombre del planeta vuelve desde su luna. **← Volver a [sistema]** restaura la cámara anterior. Cambiar de sistema abandona el detalle.
+- **Prueba en DEMO:** en Stanton elige **microTech → Órbitas** para ver Calliope, Clio y Euterpe. Pasa a **Proximidad** para distinguir New Babbage de Port Tressler. En Pyro abre **Pyro V** y toca **Pyro IV** para consultar ese planeta por separado.
+
+#### Galactic Navigator · v3.2.0 · 14D
+
+En **MFD → SCREEN → [nave] // Mission Control → Ruta de misiones**, pulsa **Ampliar mapa**. Solo se amplía el navegador galáctico dentro de la ventana actual. **Detalles** muestra u oculta el panel de exploración, referencias y fuentes. **Salir del mapa** o Esc vuelve al mismo plan, sin reiniciar el seguimiento. En horizontal los controles se sitúan a un lado en pantallas bajas.
+
+- Toca un símbolo o su nombre. Si coinciden varios lugares, elige uno en la lista o cancela. Arrastrar gira; separar dos dedos amplía. **Volver a…** sube un nivel. **Centrar** restablece la cámara de esa vista. **2D Eco** reduce la carga gráfica.
+- **Mi ubicación** centra el lugar reconocido por nombre en el sistema elegido, no una posición GPS. La ubicación del jugador sigue siendo privada del PC. En la red local puedes elegir un origen manual y utilizar **Siguiente parada** con una ruta optimizada. Un acceso desactivado indica que falta el dato, la ruta o la referencia XYZ. Centrar no altera el origen ni confirma operaciones.
+- La cabecera muestra el próximo destino y la distancia **entre órbitas**, no los kilómetros restantes en vuelo. DEMO usa ejemplos simulados, UEX aporta referencias orbitales y las distancias históricas requieren autorización. **Misma órbita** no implica que hayas llegado.
+- Ámbar indica la siguiente parada; los números, las pendientes; las flechas, el sentido de los tramos visibles. **✓** indica destinos confirmados manualmente en esta sesión, incluidos los agrupados bajo un planeta. Para confirmar, sal del mapa y usa **Seguir ruta → Confirmar parada**. Al recuperar una copia se conserva su contador, sin inventar nombres de paradas anteriores.
+- Si falla CitizenHQ, sigue disponible la última referencia válida o la base local. **Reintentar atlas local** vuelve a consultar al servidor de NOVA sin pedir una descarga externa. Si vence UEX, el seguimiento se detiene: pulsa **Actualizar catálogo**, revisa el origen y vuelve a optimizar. Si falló una descarga, espera cinco minutos antes de volver a solicitarla.
+
+**Cómo probarlo con el juego:**
+
+1. En el PC, `start.bat --live --test-mode` permite comprobar **Mi ubicación** con la telemetría real y **TEST LOCK**. No descarga datos de UEX ni comparte los textos de misiones con el celular. Cierra ese servidor antes de cambiar de modo.
+2. Para la prueba completa, en una red privada de confianza abre **start.bat → 2 · LIVE**. Este modo comparte textos de misiones, habilita UEX y permite los controles normales del PC. Sigue un contrato, elige el origen manualmente en el celular, optimiza, amplía, gira el dispositivo y vuelve al plan. Verifica que tocar una parada no la confirma y que solo **Confirmar parada** avanza el itinerario local. No necesitas editar los perfiles.
+
+#### Mission Route Optimizer · 14B.3
+
+En **Mission Computer → Ruta de misiones**:
+
+1. Sigue cada contrato en el juego para que NOVA reciba los objetivos visibles. Si un destino no se reconoce, corrígelo en **Registro de misiones** usando el nombre del catálogo. La ruta solo admite lugares inequívocos del sistema seleccionado.
+2. Selecciona el origen. En el PC, **AUTO** usa el lugar más específico que reconoce en la jerarquía del sistema. En el celular elige el origen manualmente: la ubicación del jugador no se comparte en este instrumento.
+3. Marca de 1 a 11 objetivos **pendientes** entre los seguimientos registrados. Desmarca lo ya realizado y evita duplicados. Si eliges una entrega sin su recogida anterior, confirma **Ya llevo esta carga** únicamente si corresponde.
+4. Pulsa **Optimizar ruta**. NOVA combina los seguimientos, mantiene el orden de los pasos seleccionados dentro de cada uno y agrupa las operaciones consecutivas en el mismo lugar. Muestra la siguiente parada, distancia orbital estimada en gigámetros (Gm) y ahorro frente al orden cronológico del registro, cuando este se puede calcular. Para actualizar el recorrido automáticamente, pulsa **Seguir ruta**.
+
+**Alcance:** por defecto minimiza la distancia entre órbitas de un solo sistema con tramos directos disponibles, sin regreso. No incluye recorridos locales ni verifica la viabilidad de un salto. Si faltan referencias vigentes, actualiza el catálogo o ajusta la selección. El cálculo es local; no modifica contratos, controles ni perfiles ni ejecuta navegación en el juego.
+
+**Prueba en DEMO:** espera unos 85 segundos desde el arranque para tener dos seguimientos. Desde Port Tressler elige su recogida, la visita y entrega de Area18 y la recogida de Lorville. Deben aparecer tres paradas: Port Tressler → Lorville → Area18 (60 Gm en lugar de 85 Gm). Estas distancias son ficticias y no se usan en LIVE.
+
+#### Seguimiento dinámico de ruta · 14B.4
+
+- En **Mission Control → Ruta de misiones**, después de optimizar, pulsa **Seguir ruta**. El encabezado indica la próxima parada y la distancia orbital restante. El cálculo se actualiza al cambiar el origen, los objetivos seleccionados o el registro. Los objetivos nuevos requieren selección. Si un destino seleccionado se corrige o desaparece, revisa la selección y vuelve a iniciar el seguimiento.
+- En el PC con origen **AUTO**, una ubicación coincidente es un aviso, no prueba de aterrizaje, recogida o entrega. Cuando termines **todas** las operaciones agrupadas en esa parada, pulsa **Confirmar parada** y revisa la lista. Al aceptar se retiran del recorrido local y se recalcula el resto. Con origen manual (también en el celular), la parada confirmada pasa a ser el nuevo origen. No cambia el contrato en el juego.
+- **VOZ ON** habilita avisos locales en español de cambio de parada, coincidencia de ubicación y fin del recorrido. El nombre se muestra en pantalla; la voz usa frases fijas. **Detener seguimiento** conserva la selección; **Limpiar** la borra. Al salir de la pantalla, recargar o perder la lectura vigente se puede perder la selección no guardada.
+
+#### Mapa, estimaciones y copias de ruta · 14B.5–14B.8
+
+En **MFD → SCREEN → Mission Control → Ruta de misiones**, selecciona los objetivos. Abre **Quantum · Prioridad · Guardar ruta** para ajustar el cálculo y pulsa **Optimizar ruta**.
+
+- **Mapa:** arrastra para girar, usa dos dedos o **− / +** para ampliar y **Centrar** para restablecer la vista. **2D Eco** evita usar WebGL; sin WebGL el mapa se muestra en 2D. Los tres sistemas usan su propio atlas XYZ de referencia cuando está disponible. Los números corresponden al itinerario; ámbar indica la próxima parada, verde el lugar detectado y O el origen.
+- **Quantum:** introduce la velocidad media en km/s, los puntos porcentuales de tanque que consumes por Gm y los minutos por parada. Sin velocidad o consumo la estimación correspondiente queda en blanco (—). El tanque observado y el tiempo restante del salto en curso, si están disponibles, son lecturas separadas del cálculo de la ruta. No se estima el coste del combustible en aUEC.
+- **Prioridad:** por defecto se usa **Menor distancia**. **Vencimiento primero** antepone contratos con plazos futuros, del más cercano al más lejano. Los vencidos y sin plazo quedan detrás. **Mayor aUEC/h** requiere el neto manual de cada contrato y una duración positiva. Se compara cada contrato por separado desde el origen, no se garantiza el máximo beneficio global. Los empates se optimizan por distancia. Revisa plazos y gastos reales; los avisos dependen del reloj del dispositivo.
+- **Ejemplo DEMO:** desde Port Tressler marca la recogida allí y la visita a Area18. Con 60 Gm, 100000 km/s, 0,3 % por Gm, 1 minuto por parada y 60000 aUEC netos, el resultado es 12 minutos, 18 % de tanque y 300000 aUEC/h. Son valores ilustrativos, no parámetros de una nave real.
+- **Guardar ruta:** guarda una copia por sistema y modo (LIVE o DEMO) en el navegador de ese dispositivo y dirección de NOVA. Las copias anteriores siguen en Stanton. Guarda de nuevo tras avanzar para actualizarla. Tras reiniciar, abre el mismo sistema, modo y dirección con lectura válida y catálogo vigente. Pulsa **Recuperar → Abrir copia**. NOVA recalcula los objetivos pendientes, sin reactivar seguimiento ni vincularlos a contratos actuales. Si usabas AUTO, se toma la ubicación actual disponible. Revisa la carga y los plazos antes de seguir. **Volver a contratos actuales** sale de la copia.
+- **Privacidad:** la copia local incluye destinos, operaciones, carga confirmada, progreso, plazos, ingresos, parámetros y origen manual. No incluye títulos, texto original, identificadores del juego ni la ubicación automática. No viaja en los backups ni a UEX. En un equipo compartido usa **Borrar copia → Confirmar borrado**. Borrar los datos del navegador también elimina la copia.
 
 ### Conectar LIVE en Windows
 

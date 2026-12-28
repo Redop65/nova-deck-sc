@@ -4,8 +4,747 @@ export async function runWidgetContracts({ registry, host, renderer, session, ma
   function assert(value, message = "assertion failed") { if (!value) throw new Error(message); }
   function equal(a, b) { assert(JSON.stringify(a) === JSON.stringify(b), `${JSON.stringify(a)} != ${JSON.stringify(b)}`); }
   async function rejects(callback, part = "") { try { await callback(); } catch (error) { assert(error.message.includes(part), error.message); return; } throw new Error("expected rejection"); }
-  async function test(name, callback) { await callback(); cases.push(name); }
+  async function test(name, callback) {
+    try { await callback(); cases.push(name); }
+    catch (error) { throw new Error(name + ": " + error.message); }
+  }
   const clone = (value) => JSON.parse(JSON.stringify(value));
+  const routing = await import("/assets/mfd/route-optimizer.js");
+  const planning = await import("/assets/mfd/route-planning.js");
+  const galaxy = await import("/assets/mfd/route-systems.js");
+  const xyz = await import("/assets/mfd/system-map.js");
+  const positions = {system:"Stanton",frame:"star",unit:"km",source:"local",canRefresh:true, points:[
+    ["Stanton","star",null,0,0,0],
+    ["Hurston","planet","Stanton",12850457,0,0],
+    ["ArcCorp","planet","Stanton",18587665,-22151917,0],
+    ["Crusader","planet","Stanton",-18962176,-2664960,0],
+    ["microTech","planet","Stanton",22462085,37185745,0],
+    ["Area18","city","ArcCorp",18586917,-22152034,-262],
+    ["New Babbage","city","microTech",22461565,37185326,744],
+    ["Port Tressler","station","microTech",22461524,37185199,809],
+    ["Nyx Gateway","gateway","Stanton",-62284231,23467600,20198395],
+  ].map(([name,kind,parent,...xyz])=>({name,kind,parent,xyz}))};
+  const sampleAtlas=(system,rows)=>({...positions,system,points:[
+    {name:system,kind:"star",parent:null,xyz:[0,0,0]},
+    ...rows.map(([name,kind,xyz,parent=system])=>({name,kind,parent,xyz}))
+  ]});
+  const pyroXYZ=sampleAtlas("Pyro",[
+    ["Pyro I","planet",[1720027,-8091981,0]], ["Monox","planet",[9198417,5310746,0]],
+    ["Bloom","planet",[-8900812,-15417126,0]], ["Pyro IV","planet",[42614452,-7273027,0],"Pyro V"],
+    ["Pyro V","planet",[42285288,-7454573,0]], ["Terminus","planet",[-52336520,-43918228,0]],
+    ["Ignis","moon",[42296899,-7508634,0],"Pyro V"],
+    ["Checkmate","station",[1833362,10434543,2571]],
+    ["Orbituary","station",[-8900433,-15417845,226],"Bloom"],
+    ["Ruin Station","station",[-52336835,-43917925,-100],"Terminus"],
+    ["Stanton Gateway","gateway",[-37609223,37435744,7]],
+  ]);
+  const nyxXYZ=sampleAtlas("Nyx",[
+    ["Nyx I","planet",[6495194,-3749995,0]], ["Nyx II","planet",[-3591211,9866771,0]],
+    ["Nyx III","planet",[-29109694,-24425931,0]], ["Levski","station",[-9641673,-11490734,-94]],
+    ["People's Service Station Alpha","station",[-45804304,-14351319,30]],
+    ["People's Service Station Delta","station",[-6432457,-47567013,14]],
+    ["People's Service Station Theta","station",[40472701,-25806232,41]],
+    ["Stanton Gateway","gateway",[-13499932,-23382702,-37]],
+  ]);
+  const planet=await import("/assets/mfd/planet-map.js");
+  const mapNav=await import("/assets/mfd/map-navigation.js");
+  await test("14D: touch targets in CSS pixels, nearby choices, labels and scaled bounds",()=>{
+    for (const width of [242,375,460,720]) {
+      const rect={left:28,top:62,width,height:width};
+      const pointer={clientX:28+width/2,clientY:62+width/2,pointerType:"touch"};
+      const hit={x:230,y:230,value:"Pyro V"};
+      const other={...hit,x:235,value:"Ignis"};
+      const label={...hit,x:268,w:40};
+      equal(mapNav.pickTargets([hit,label],rect,pointer),["Pyro V"]);
+      equal(mapNav.pickTargets([hit,label,other],rect,pointer),["Pyro V","Ignis"]);
+      equal(mapNav.pickTargets([hit],rect,{...pointer,clientX:pointer.clientX+19}),["Pyro V"]);
+      equal(mapNav.pickTargets([hit],rect,{...pointer,clientX:pointer.clientX+19,pointerType:"mouse"}),[]);
+      equal(mapNav.pickTargets([hit],rect,{...pointer,clientY:60}),[]);
+    }
+  });
+  await test("14D: short tap, drag, pinch, cancellation and remount never cross gestures",()=>{
+    const canvas=document.createElement("canvas");
+    canvas.setPointerCapture=()=>{};
+    const controls=ui.createWidgetUi({document,root:canvas,alive:()=>true});
+    const events=[];
+    const reset=mapNav.mapGestures(controls,canvas,{dismiss(){},rotate:()=>events.push("rotate"),
+      scale:n=>events.push(n),pick:()=>events.push("pick")});
+    const send=(type,id,x)=>canvas.dispatchEvent(new PointerEvent("pointer"+type,{pointerId:id,clientX:x}));
+    send("down",1,0);send("move",1,4);send("up",1,5);
+    send("down",2,0);send("move",2,12);send("up",2,1);
+    send("down",1,0);send("down",2,20);send("move",2,30);send("up",2,30);send("up",1,0);
+    send("down",3,0);send("cancel",3,0);send("up",3,0);
+    send("down",4,0);send("up",4,100);
+    send("down",5,0);reset();send("up",5,0);
+    let top=0;
+    canvas.getBoundingClientRect=()=>({left:0,top,width:390,height:390});
+    send("down",6,0);top+=40;send("up",6,0);
+    controls.dispose();send("down",6,0);send("up",6,0);
+    equal(events,["pick","rotate",1.5]);
+  });
+  await test("14D: camera centers without changing coordinates or fabricating distance",()=>{
+    const camera={project:(x,y,z)=>[x*1.13,z-y*.2]};
+    for (const report of [positions,pyroXYZ,nyxXYZ]) {
+      const atlas=xyz.systemAtlas(report,report.system);
+      const point=atlas.planets[1], original=[...point.xyz];
+      const view=xyz.centeredCamera(camera,point,1.6,atlas.extent);
+      const center=xyz.projectXYZ(view,point.xyz,1.6,atlas.extent);
+      assert(center.every(n=>Math.abs(n-230)<1e-9));
+      equal(point.xyz,original);
+      equal(mapNav.nextLeg({stops:[{place:point,historical:"4.7",leg:3.5}]})[1],"Histórico 4.7 · 3,5 Gm orbitales");
+      equal(mapNav.nextLeg({stops:[{place:point,leg:0}],demo:true})[1],"DEMO · Misma órbita");
+      assert(mapNav.nextLeg({stops:[{place:point}]})[1].includes("Sin distancia"));
+    }
+  });
+  const localXYZ={...positions,points:[...positions.points,
+    {name:"Euterpe",kind:"moon",parent:"microTech",xyz:[22488110,37081124,0]},
+    {name:"Lunar site",kind:"outpost",parent:"Euterpe",xyz:[22488110,37081324,-2]}
+  ]};
+  await test("14D: conflicting taps offer an explicit choice without changing route origin",async()=>{
+    const {missionMap}=await import("/assets/mfd/mission-map.js");
+    const root=document.createElement("div");
+    root.style.cssText="position:fixed;left:0;top:0;width:300px";
+    document.body.append(root);
+    const controls=ui.createWidgetUi({document,root,alive:()=>true});
+    const events=[];
+    const graph=missionMap(controls,root,n=>events.push(n),p=>events.push(p));
+    try {
+      const atlas=clone(positions);
+      atlas.points.push({name:"Test Station",kind:"station",parent:"Stanton",xyz:[12850458,0,0]});
+      graph.render({system:"Stanton",stops:[],places:[]});
+      graph.positions(atlas);
+      const canvas=root.querySelector("canvas");
+      canvas.setPointerCapture=()=>{};
+      const button=text=>[...root.querySelectorAll("button")].find(b=>b.textContent===text);
+      button("2D Eco").click();
+      for (let i=0;i<12 && !root.querySelector(".mr-camera span").textContent;i++) {
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+      }
+      const rect=canvas.getBoundingClientRect();
+      const tap=()=>{
+        const args={pointerId:1,pointerType:"touch",clientX:rect.left+rect.width*(.5+.46*12850457/70000000),
+          clientY:rect.top+rect.height/2};
+        for (const type of ["pointerdown","pointerup"]) canvas.dispatchEvent(new PointerEvent(type,args));
+      };
+      tap();
+      assert(button("Hurston") && button("Test Station"));
+      button("Cancelar").click();assert(root.querySelector(".mr-nearby").hidden);
+      tap();button("Hurston").click();
+      assert(canvas.getAttribute("aria-label").includes("Zoom planetario · Hurston"));
+      equal(events,[]);
+    } finally { graph.clear();controls.dispose();root.remove(); }
+  });
+  await test("14D: single enlarged map, session retained, local recovery and cleanup",async()=>{
+    const {missionMap}=await import("/assets/mfd/mission-map.js");
+    const root=document.createElement("section");
+    document.body.append(root);
+    const controls=ui.createWidgetUi({document,root,alive:()=>true});
+    const changes=[];
+    const graph=missionMap(controls,root,n=>changes.push(n),p=>changes.push(p),(...args)=>changes.push(args));
+    const canvas=root.querySelector("canvas"), box=root.querySelector(".mr-map");
+    const button=name=>[...box.querySelectorAll("button")].find(b=>b.textContent===name);
+    const label=name=>box.querySelector('[aria-label="'+name+'"]');
+    try {
+      const map=routing.systemMap(routing.demoMap("Stanton"));
+      const start=map.lookup("Port Tressler"), place=map.lookup("Area18");
+      const scene={system:"Stanton",detected:"Stanton",location:["Stanton","New Babbage"],
+        places:[],stops:[],actual:null};
+      graph.render(scene);graph.positions(null,false);
+      assert(button("Mi ubicación").disabled && box.textContent.includes("Atlas local no disponible"));
+      button("Reintentar atlas local").click();
+      equal(changes,[["Stanton",false]]);
+      graph.positions(localXYZ);
+      button("Mi ubicación").click();
+      equal(label("Explorar el mapa").value,"New Babbage");
+      assert(button("Usar como origen").disabled);
+      graph.render({...scene,actual:start,places:map.places,start,stops:[{place,leg:60}],demo:true});
+      for(let i=0;i<3;i++) {
+        button("Ampliar mapa").click();
+        const dialog=document.querySelector(".mr-overlay[open]");
+        assert(dialog && dialog.querySelector("canvas")===canvas);
+        button("Detalles").click();
+        button("Siguiente parada").click();
+        equal(label("Explorar el mapa").value,"Area18");
+        button("Mi ubicación").click();
+        equal(label("Explorar el mapa").value,"Port Tressler");
+        if (i===1) dialog.dispatchEvent(new Event("cancel",{cancelable:true}));
+        else button("Salir del mapa").click();
+        assert(!document.querySelector(".mr-overlay") && root.querySelector("canvas")===canvas);
+      }
+      graph.render({...scene,detected:"Pyro",stops:[{place:map.lookup("Ita"),leg:0}]});
+      assert(button("Mi ubicación").disabled && button("Siguiente parada").disabled);
+      assert(box.textContent.includes("sin XYZ verificados"));
+      equal(changes,[["Stanton",false]]);
+      button("Ampliar mapa").click();
+      graph.clear();
+      assert(!document.querySelector(".mr-overlay") && !box.textContent.includes("New Babbage"));
+    } finally { graph.clear();controls.dispose();root.remove(); }
+  });
+  await test("Planetary zoom: fixed relative km, two scales, lunar sites and no phantom legs",()=>{
+    const atlas=xyz.systemAtlas(localXYZ);
+    const point=name=>localXYZ.points.find(p=>p.name===name);
+    const host=point("microTech"), moon=point("Euterpe"), site=point("Lunar site"), port=point("Port Tressler");
+    const orbit=planet.planetFrame(atlas,host), near=planet.planetFrame(atlas,host,true);
+    equal(orbit.relative.get(moon),[26025,-104621,0]);
+    equal(near.relative.get(port),[-561,-546,809]);
+    assert(near.extent<orbit.extent && !near.relative.has(moon) && !orbit.relative.has(port));
+    equal(orbit.marker(site),moon);
+    equal(near.marker(site),undefined);
+    equal(planet.localBody(atlas,site),moon);
+    equal(planet.planetFrame(atlas,moon).relative.get(site),[0,200,-2]);
+    const place=name=>({system:"Stanton",name});
+    const scene={start:place("Port Tressler"),stops:["Area18","New Babbage","Port Tressler"].map(name=>({place:place(name)}))};
+    const route=planet.planetRoute(near,atlas,scene);
+    equal(route.visits.get(point("New Babbage")),[2]);
+    const goals=planet.planetRoute(orbit,atlas,{...scene,objectives:[place("Lunar site"),place("Area18")]});
+    equal([...goals.objectives],[moon]);
+    equal(route.visits.get(port),["O",3]);
+    equal(route.legs.length,1);
+    equal(route.legs[0].from.name,"New Babbage");
+    equal(planet.planetRoute(orbit,atlas,scene).legs,[]);
+    equal(near.relative.get(port),[-561,-546,809]);
+  });
+  await test("Planetary zoom: exploration, route, source isolation, refresh and exit",async()=>{
+    const {missionMap}=await import("/assets/mfd/mission-map.js");
+    const root=document.createElement("section");
+    const controls=ui.createWidgetUi({document,root,alive:()=>true});
+    const origins=[],changes=[];
+    const graph=missionMap(controls,root,name=>changes.push(name),p=>origins.push(p.name));
+    const click=name=>[...root.querySelectorAll("button")].find(b=>b.textContent===name).click();
+    const pick=(name,value)=>{
+      const select=root.querySelector('[aria-label="'+name+'"]');
+      select.value=value; equal(select.value,value); select.dispatchEvent(new Event("change"));
+    };
+    const label=()=>root.querySelector("canvas").getAttribute("aria-label");
+    const map=routing.systemMap(routing.demoMap("Stanton"));
+    const start=map.lookup("Port Tressler");
+    const scene={system:"Stanton",places:map.places,start,stops:[{place:map.lookup("Area18")},{place:start}]};
+    graph.render(scene); graph.positions(localXYZ);
+    pick("Zoom planetario","microTech");
+    assert(label().includes("Zoom planetario · microTech"));
+    click("Parada 2 · Port Tressler");
+    assert(root.textContent.includes("Desde el centro de microTech") && root.textContent.includes("ΔXYZ"));
+    graph.positions(clone(localXYZ),true);
+    equal(root.querySelector('[aria-label="Explorar el mapa"]').value,"Port Tressler");
+    click("Órbitas");pick("Explorar el mapa","Lunar site");
+    assert(label().includes("Zoom planetario · Euterpe"));
+    click("Usar como origen");
+    click("← microTech");click("← Volver a Stanton");
+    equal(label(),"Stanton · Atlas XYZ · Port Tressler → Area18 → Port Tressler");
+    equal(origins,[]);equal(changes,[]);
+    pick("Zoom planetario","microTech");
+    click("Proximidad");pick("Explorar el mapa","Port Tressler");
+    click("Usar como origen"); equal(origins,["Port Tressler"]);
+    graph.positions(pyroXYZ);
+    graph.render({system:"Pyro",places:routing.demoMap("Pyro").places,stops:[]});
+    equal(label(),"Pyro · Atlas XYZ");
+    pick("Zoom planetario","Pyro V");pick("Explorar el mapa","Pyro IV");
+    assert(label().includes("Zoom planetario · Pyro IV"));
+    click("← Pyro V");click("Galaxia");click("Pyro · Sistema");
+    equal(label(),"Pyro · Atlas XYZ");
+    graph.positions(nyxXYZ);
+    graph.render({system:"Nyx",places:routing.demoMap("Nyx").places,stops:[]});
+    pick("Zoom planetario","Nyx I");
+    assert(root.textContent.includes("Sin ubicaciones asociadas"));
+    assert(!root.querySelector('[aria-label="Explorar el mapa"]').textContent.includes("Levski"));
+    graph.clear();controls.dispose();
+  });
+  for (const report of [pyroXYZ,nyxXYZ]) {
+    const {system}=report;
+    await test("Atlas: "+system+" demo stops keep distinct XYZ, exact gateway and no cross-frame aliases",()=>{
+      const atlas=xyz.systemAtlas(report,system), map=routing.systemMap(routing.demoMap(system));
+      const stopNames=galaxy.demoContract(system).steps.map(step=>step.destination);
+      const stops=stopNames.map(name=>({place:map.lookup(name)}));
+      const geometry=xyz.routeGeometry(atlas,stops[0].place,stops);
+      equal(geometry.legs.length,2);
+      equal(geometry.points[0],geometry.points[1]);
+      equal(atlas.anchor(geometry.points[0]).kind,"station");
+      equal(atlas.resolve(map.lookup("Stanton Gateway ("+system+" system)")).parent,system);
+      equal(atlas.resolve({system,name:"Stanton Gateway (Stanton system)"}),undefined);
+      equal(xyz.systemAtlas(report,"Stanton"),null);
+      if (system==="Pyro") {
+        equal(geometry.points[0].name,"Checkmate");
+        equal(atlas.anchor(geometry.points[2]).name,"Bloom");
+        equal(atlas.anchor(geometry.points[3]).name,"Terminus");
+        equal(atlas.anchor(atlas.resolve(map.lookup("Pyro IV"))).name,"Pyro V");
+        equal(atlas.anchor(atlas.resolve(map.lookup("Ignis"))).name,"Pyro V");
+        equal(atlas.resolve(map.lookup("Monox Lagrange Point 4")),undefined);
+      } else {
+        equal(atlas.resolve({system,name:"Delamar"}),undefined);
+        equal(atlas.resolve({system,name:"Levski"}).xyz,[-9641673,-11490734,-94]);
+      }
+    });
+  }
+  await test("Atlas: reject wrong frame, system, malformed or ambiguous positions",()=>{
+    for (const changes of [{system:"Nyx"},{frame:"local"},{unit:"m"},{points:[]},
+      {points:[...positions.points,positions.points[0]]},
+      {points:[...positions.points,{name:"bad",xyz:[NaN,0,0]}]}]) {
+      equal(xyz.systemAtlas({...positions,...changes}),null);
+    }
+  });
+  await test("Atlas: static positions, depth, aliases and no shortcuts through missing coordinates",()=>{
+    const atlas=xyz.systemAtlas(positions), map=routing.systemMap(routing.demoMap());
+    const start=map.lookup("Port Tressler"), area=map.lookup("Area18");
+    const point=atlas.resolve({...area,name:"Área 18"});
+    equal(atlas.anchor(point).name,"ArcCorp");
+    equal(atlas.resolve({...area,orbit:"Hurston"}),undefined);
+    equal(atlas.resolve({...area,system:"Pyro"}),undefined);
+    const camera={project:(x,y,z)=>[x,z-y]};
+    const before=xyz.projectXYZ(camera,point.xyz,1);
+    assert(before[0]>230 && before[1]>230);
+    const gate=xyz.projectXYZ(camera,atlas.gates[0].xyz,1);
+    assert(gate[0]<230 && gate[1]<120);
+    const valid=xyz.routeGeometry(atlas,start,[{place:area},{place:start,historical:"4.5"}]);
+    equal(valid.legs.length,2);
+    equal(valid.legs[1].historical,"4.5");
+    equal(xyz.projectXYZ(camera,valid.legs[0].to.xyz,1),before);
+    equal(xyz.routeGeometry(atlas,start,[{place:map.lookup("Ita")},{place:area}]).legs,[]);
+    equal(map.distance(start,area),60);
+  });
+  await test("Systems: detection never infers a system from a gateway or conflicting hierarchy", () => {
+    equal(galaxy.detectedSystem(["Nyx System","Pyro Gateway (Nyx)"]),"Nyx");
+    equal(galaxy.detectedSystem(["PYRO","Pyro V"]),"Pyro");
+    equal(galaxy.detectedSystem(["Pyro V"]),null);
+    equal(galaxy.detectedSystem(["Stanton","Nyx"]),null);
+  });
+  await test("Systems: historical opt-in, directed legs and no cross-system shortcuts", async () => {
+    const data={...routing.demoMap("Pyro"),edges:[[3,1,25]],historical:[[1,3,12,"4.7.1"],[3,1,1,"4.5"]]};
+    const safe=routing.systemMap(data), review=routing.systemMap(data,true);
+    const start=safe.lookup("Checkmate"), end=safe.lookup("Ruin Station");
+    equal(start.name,"Checkmate Station");
+    const steps=[{record:1,action:"visit",place:end}];
+    await rejects(()=>routing.optimize(safe,start,steps),"distancias");
+    equal(routing.optimize(review,start,steps).stops[0].historical,"4.7.1");
+    equal(review.distance(end,start),25);
+    const nyx=routing.systemMap(routing.demoMap("Nyx"));
+    await rejects(()=>routing.optimize(review,nyx.places[0],steps),"mismo sistema");
+    equal(routing.objectives([galaxy.demoContract("Nyx")],review).filter(t=>t.place),[]);
+  });
+  await test("Systems: old Stanton snapshots, independent copies, no historical consent saved", async () => {
+    const map=routing.systemMap(routing.demoMap("Stanton"));
+    const copy=planning.snapshot([{record:1,action:"visit",place:map.lookup("Area18")}],
+      new Set(),"",{speed:null,burn:null,minutes:0},"distance",new Map(),0);
+    delete copy.system;
+    equal(planning.restore(JSON.stringify(copy),map).records[0].steps[0].candidates[0].system,"Stanton");
+    copy.system="Nyx";
+    await rejects(()=>planning.restore(JSON.stringify(copy),map),"incompatible");
+  });
+  await test("Route economics: units, missing data, deadline and net hourly order", async () => {
+    const map=routing.stantonMap(routing.demoMap()), start=map.lookup("Port Tressler");
+    const tasks=["Lorville","Area18"].map((name,i)=>({record:i+1,id:i+1,action:"visit",place:map.lookup(name),endsAt:i?1000:2000}));
+    const rates={speed:100000,burn:.3,minutes:1}, pay=new Map([[1,10],[2,500]]);
+    const plan=routing.optimize(map,start,tasks);
+    equal(planning.estimate(plan,rates),{seconds:720,fuel:18});
+    equal(planning.estimate(plan,{}),{seconds:null,fuel:null});
+    for (const mode of ["deadline","profit"]) {
+      const ranks=planning.priorities(mode,map,start,tasks,new Set(),rates,pay,100);
+      equal(routing.optimize(map,start,tasks,new Set(),ranks).stops[0].place.name,"Area18");
+    }
+    await rejects(()=>planning.priorities("profit",map,start,tasks,new Set(),rates,new Map(),0),"ingreso");
+  });
+  await test("Local plan: detached recovery strips identifiers and rejects corrupt routes", async () => {
+    const map=routing.stantonMap(routing.demoMap());
+    const snap=planning.snapshot([{id:800,record:42,title:"Private",action:"delivery",place:map.lookup("Orison")}],
+      new Set([800]),"",{speed:null,burn:null,minutes:0},"distance",new Map([[42,500]]),1);
+    const raw=JSON.stringify(snap);
+    assert(!raw.includes("Private"));
+    const stored=planning.restore(raw,map);
+    equal(stored.records[0].id,1);assert(stored.cargo.has(1));equal(stored.earnings.get(1),500);
+    await rejects(()=>planning.restore("{",map),"dañada");
+    await rejects(()=>planning.restore(raw.replace("Orison","Levski"),map),"incompatible");
+    await rejects(()=>planning.restore(raw.replace("delivery","execute"),map),"incompatible");
+  });
+  await test("Stanton: restore after remount, live updates, storage conflicts and map", async () => {
+    const {createMissionRoute} = await import("/assets/mfd/mission-route.js");
+    const root=document.createElement("div");
+    root.hidden=true; document.body.append(root);
+    const store=new Map(), storage={
+      getItem:k=>store.get(k), setItem:(k,v)=>store.set(k,v), removeItem:k=>store.delete(k)
+    };
+    const button=text=>[...root.querySelectorAll("button")].find(b=>b.textContent===text).click();
+    const mount=()=>{
+      const controls=ui.createWidgetUi({document,root,alive:()=>true});
+      const panel=createMissionRoute(controls,root,()=>{},()=>true,()=>storage);
+      panel.update({location:["Stanton","Port Tressler"]},"DEMO");
+      return {panel, close(){panel.dispose();controls.dispose();root.replaceChildren();}};
+    };
+    const first=mount();
+    first.panel.positions(positions);
+    assert(root.querySelector("canvas").getAttribute("aria-label").includes("Atlas XYZ"));
+    const picker=root.querySelector('[aria-label="Explorar el mapa"]');
+    picker.value="New Babbage"; picker.dispatchEvent(new Event("change"));
+    assert(root.textContent.includes("XYZ (km)") && root.textContent.includes("Solo consulta"));
+    button("Usar como origen");
+    equal(root.querySelector('[aria-label="Origen en Stanton"]').value,"");
+    first.panel.render({records:[{id:30,steps:[{id:5,action:"visit",destination:"Area18",candidates:[{system:"Stanton"}]}]}]});
+    root.querySelector("[data-task]").click();
+    button("Optimizar ruta"); button("Guardar ruta");
+    first.panel.positions(null,true);
+    assert(root.textContent.includes("No se pudo actualizar XYZ") && root.textContent.includes("Siguiente · Area18"));
+    first.panel.positions(positions,true);
+    assert(root.querySelector("canvas").getAttribute("aria-label").includes("Port Tressler → Area18"));
+    equal(store.size,1);
+    first.close();
+    const second=mount();
+    second.panel.render({records:[]});
+    button("Recuperar"); button("Abrir copia");
+    second.panel.invalidate(); second.panel.render({records:[]});
+    assert(root.textContent.includes("COPIA LOCAL") && root.textContent.includes("Siguiente · Area18"));
+    assert(root.querySelector("canvas").getAttribute("aria-label").includes("Port Tressler → Area18"));
+    button("2D Eco"); button("Centrar"); button("Ver 3D");
+    assert(!root.textContent.includes("Detener seguimiento"));
+    button("Volver a contratos actuales");
+    assert(!root.querySelector("[data-task]"));
+    button("Borrar copia");
+    store.set("nova-stanton-route-v1-DEMO","changed");
+    button("Confirmar borrado");
+    assert(root.textContent.includes("La copia cambió") && store.size===1);
+    button("Borrar copia"); button("Confirmar borrado");
+    equal(store.size,0);
+    second.close(); root.remove();
+  });
+  await test("Multi-system LIVE: AUTO, opt-in, stale replies, saved routes and switch guard", async () => {
+    const {createMissionRoute}=await import("/assets/mfd/mission-route.js");
+    const root=document.createElement("div");
+    root.hidden=true; document.body.append(root);
+    const controls=ui.createWidgetUi({document,root,alive:()=>true});
+    const store=new Map(), requests=[];
+    const panel=createMissionRoute(controls,root,()=>{},()=>true,()=>({
+      getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)
+    }),name=>requests.push(name));
+    const click=name=>[...root.querySelectorAll("button")].find(b=>b.textContent===name).click();
+    const history=()=>root.querySelector(".mr-check input:not([data-task])");
+    const pyro={system:"Pyro",route:{...routing.demoMap("Pyro"),validSeconds:120,edges:[],historical:[[1,2,8,"4.7.1"]]}};
+    const nyx={system:"Nyx",route:{...routing.demoMap("Nyx"),validSeconds:120}};
+    panel.update({location:["Pyro System","Checkmate"]},"SC");
+    panel.render({records:[galaxy.demoContract("Pyro")]});
+    equal(requests,["Pyro"]);
+    panel.catalog(pyro); panel.catalog(nyx);
+    assert(panel.active("Pyro") && !history().checked);
+    root.querySelector("[data-task='2']").click();
+    click("Optimizar ruta");
+    assert(root.textContent.includes("Faltan distancias"));
+    history().click(); click("Optimizar ruta");
+    assert(root.textContent.includes("Histórica · 4.7.1") && root.textContent.includes("8 Gm"));
+    click("Guardar ruta");
+    assert(store.has("nova-pyro-route-v1-SC"));
+    click("Nyx");click("Cancelar cambio");
+    assert(panel.active("Pyro") && history().checked);
+    click("Nyx");click("Cambiar sistema");panel.catalog(nyx);panel.catalog(pyro);
+    assert(panel.active("Nyx") && !history().checked && !root.querySelector("[data-task]"));
+    click("Recuperar"); assert(root.textContent.includes("No hay una ruta"));
+    click("AUTO");panel.catalog(pyro);
+    click("Recuperar");click("Abrir copia");
+    assert(!history().checked && root.textContent.includes("Faltan distancias"));
+    panel.update({location:["Nyx"]},"SC");
+    assert(panel.active("Pyro") && root.textContent.includes("Cambiar a Nyx"));
+    click("Cambiar sistema");panel.catalog(nyx);
+    assert(panel.active("Nyx") && !root.querySelector("[data-task]"));
+    panel.dispose();controls.dispose();root.remove();
+  });
+  await test("14D: expired UEX stops tracking but keeps the atlas, manual origin and pending tasks on recovery",async()=>{
+    const {createMissionRoute}=await import("/assets/mfd/mission-route.js");
+    const root=document.createElement("section");
+    root.hidden=true;document.body.append(root);
+    const controls=ui.createWidgetUi({document,root,alive:()=>true});
+    const panel=createMissionRoute(controls,root);
+    const origin=()=>root.querySelector('[aria-label="Origen en Stanton"]');
+    const button=name=>[...root.querySelectorAll("button")].find(b=>b.textContent===name);
+    const report={system:"Stanton",route:{...routing.demoMap(),validSeconds:120}};
+    try {
+      panel.update({location:["Stanton","Hurston"]},"SC");
+      panel.positions(positions);panel.catalog(report);
+      panel.render({records:[{id:1,steps:[{id:1,action:"visit",destination:"Area18",candidates:[{system:"Stanton"}]}]}]});
+      origin().value="Port Tressler";
+      root.querySelector("[data-task]").click();
+      button("Optimizar ruta").click();button("Seguir ruta").click();
+      panel.failed("Stanton","offline");
+      assert(root.textContent.includes("catálogo vigente") && !button("Siguiente parada").disabled);
+      panel.catalog({...report,route:{...report.route,validSeconds:0}});
+      assert(button("Optimizar ruta").disabled && !button("Mi ubicación").disabled);
+      assert(!root.querySelector(".mr-map").textContent.includes("60 Gm"));
+      panel.failed("Stanton","offline");
+      panel.catalog(report);
+      equal(origin().value,"Port Tressler");
+      assert(root.querySelector("[data-task]").checked && button("Seguir ruta").hidden);
+      button("Optimizar ruta").click();
+      assert(root.querySelector(".mr-guidance").textContent.includes("UEX · 60 Gm"));
+    } finally { panel.dispose();controls.dispose();root.remove(); }
+  });
+  await test("Galaxy: DEMO sample, origin picker, 2D view and isolation from LIVE", async () => {
+    const {createMissionRoute}=await import("/assets/mfd/mission-route.js");
+    const root=document.createElement("div");
+    root.hidden=true; document.body.append(root);
+    const controls=ui.createWidgetUi({document,root,alive:()=>true});
+    const panel=createMissionRoute(controls,root);
+    const click=name=>[...root.querySelectorAll("button")].find(b=>b.textContent===name).click();
+    panel.update({},"DEMO");panel.render({records:[]});
+    click("Nyx");click("Galaxia");
+    panel.positions(positions);
+    assert(root.querySelector("canvas").getAttribute("aria-label").includes("Stanton / Pyro / Nyx"));
+    click("Nyx · Sistema");click("2D Eco");
+    assert(root.querySelector("canvas").getAttribute("aria-label").includes("Esquema sin escala"));
+    const target=root.querySelector('[aria-label="Explorar el mapa"]');
+    target.value="People's Service Station Alpha"; target.dispatchEvent(new Event("change"));
+    click("Usar como origen");
+    equal(root.querySelector('[aria-label="Origen en Nyx"]').value,target.value);
+    root.querySelector("[data-task]").click();click("Optimizar ruta");
+    assert(root.textContent.includes("60 Gm"));
+    panel.dispose();panel.update({location:["Nyx"]},"SC");panel.render({records:[]});
+    assert(!root.textContent.includes("Station Alpha") && !root.querySelector("[data-task]"));
+    panel.dispose();controls.dispose();root.remove();
+  });
+  await test("Stanton: shortest open route, precedence, grouping and original order", async () => {
+    const map = routing.stantonMap(routing.demoMap());
+    const task = (record, action, name) => ({record, action, place:map.lookup(name)});
+    const tasks = [task(1, "pickup", "Port Tressler"), task(1, "visit", "AREA-18"),
+      task(1, "delivery", "Area18"), task(2, "pickup", "Lorville"), task(2, "delivery", "Orison")];
+    const plan = routing.optimize(map, map.lookup("Port Tressler"), tasks);
+    equal(plan.stops.map(s => s.place.name), ["Port Tressler", "Lorville", "Area18", "Orison"]);
+    equal(plan.stops[2].tasks.length, 2);
+    equal([plan.gm, plan.baseline], [100, 115]);
+    const reversed = routing.optimize(map, map.lookup("Orison"), tasks.slice(3));
+    equal(reversed.stops.map(s => s.place.name), ["Lorville", "Orison"]);
+    await rejects(() => routing.optimize(map, map.lookup("Orison"), [tasks[4]]), "carga a bordo");
+    equal(routing.optimize(map, map.lookup("Orison"), [{...tasks[4],id:5}], new Set([5])).gm, 0);
+    await rejects(() => routing.optimize(map, map.lookup("Orison"), Array(12).fill(tasks[0])), "11");
+  });
+  await test("Stanton: no synthetic reverse edges, unknown names or routes through Pyro", async () => {
+    const input = routing.demoMap();
+    input.edges = [[1,2,3], [2,3,7]];
+    input.places.push({name:"Central", orbitId:1, system:"Stanton"}, {name:"Central", orbitId:2, system:"Stanton"});
+    const map = routing.stantonMap(input);
+    assert(!map.lookup("Central"));
+    const tasks = routing.objectives([{id:1, steps:[{action:"visit",destination:"Area18",candidates:[{system:"Pyro"}]}]}],map);
+    assert(!tasks[0].place);
+    const steps = ["Lorville","Area18"].map((name,record)=>({record,action:"visit",place:map.lookup(name)}));
+    const route = routing.optimize(map,map.lookup("Port Tressler"),steps);
+    equal([route.gm,route.baseline],[10,null]);
+    await rejects(() => routing.optimize(map,map.lookup("Lorville"),[steps[1]]), "distancias");
+    await rejects(() => routing.optimize(map,null,steps), "partida");
+  });
+  await test("Mission route: per-device selections, invalidation and no LIVE demo estimates", async () => {
+    const {createMissionRoute} = await import("/assets/mfd/mission-route.js");
+    const root = document.createElement("div");
+    // Chromium dispatches native checkbox change events only on connected inputs.
+    root.hidden = true;
+    document.body.append(root);
+    const controls = ui.createWidgetUi({document, root, alive:()=>true});
+    const panel = createMissionRoute(controls, root);
+    const data = {records:[{id:2, title:"Test", steps:[{id:3, action:"delivery", destination:"Area18",
+      candidates:[{system:"Stanton"}]}]}]};
+    panel.update({location:["Stanton","Port Tressler"]},"DEMO");
+    panel.render(data);
+    root.querySelector("[data-task]").click();
+    const run = root.querySelector(".mc-row button");
+    run.click();
+    assert(root.textContent.includes("carga a bordo"), "missing cargo warning");
+    root.querySelector("[data-cargo]").click();
+    run.click();
+    assert(root.textContent.includes("Siguiente · Area18"), "missing recommendation");
+    panel.invalidate();
+    assert(run.disabled && !root.textContent.includes("Siguiente"), "invalidated route visible");
+    panel.render({...data, records:[{id:2, steps:[{...data.records[0].steps[0],destination:"Lorville"}]}]});
+    assert(!root.querySelector("[data-task]").checked, "stale selection");
+    panel.dispose();
+    panel.update({}, "SC");
+    panel.catalog({system:"Stanton", route:{places:[],edges:[],validSeconds:0}});
+    panel.render(data);
+    assert(run.disabled && !root.textContent.includes("Area18"), "demo data leak");
+    panel.dispose(); controls.dispose(); root.remove();
+  });
+  for (const auto of [true,false]) await test("Route tracking: " + (auto ? "telemetry" : "manual") + " recalculation, consent and alerts", async () => {
+    const {createMissionRoute} = await import("/assets/mfd/mission-route.js");
+    const root = document.createElement("div");
+    root.hidden = true;
+    document.body.append(root);
+    const controls = ui.createWidgetUi({document,root,alive:()=>true});
+    const alerts = [];
+    let accept = false;
+    const route = createMissionRoute(controls, root, phrase => alerts.push(phrase), () => accept);
+    const at = name => route.update({location: ["Stanton", name]}, "DEMO");
+    const step = (id,action,destination) => ({id,action,destination,candidates:[{system:"Stanton"}]});
+    const data = {records:[{id:1,steps:[step(1,"pickup","Lorville"),step(2,"delivery","Area18")]}]};
+    const field = selector => root.querySelector(selector);
+    const advance = () => field(".mr-tracker button");
+    const follow = () => field(".mr-tracker button:last-child");
+    at("Port Tressler");
+    route.render(data);
+    if (!auto) field('[aria-label="Origen en Stanton"]').value = "Port Tressler";
+    field("[data-task='1']").click();
+    field("[data-task='2']").click();
+    field(".mc-row button").click();
+    follow().click();
+    assert(advance().textContent.includes("Lorville"));
+    equal(alerts.length,1);
+    route.invalidate();
+    assert(advance().hidden);
+    route.render(data);
+    equal(alerts.length,1);
+    at("Lorville"); at("Lorville");
+    equal(alerts.length,auto ? 2 : 1);
+    advance().click();
+    assert(field("[data-task='1']").checked);
+    assert(!field(".mr-trail").textContent.includes("✓"));
+    accept = true;
+    advance().click();
+    assert(!field("[data-task='1']").checked && field("[data-cargo]").checked);
+    assert(advance().textContent.includes("Area18"));
+    assert(field(".mr-trail").textContent.includes("✓ Confirmadas en esta sesión: Lorville"));
+    assert(field(".mr-guidance").textContent.includes("Siguiente · Area18"));
+    if (!auto) equal(field('[aria-label="Origen en Stanton"]').value,"Lorville");
+    follow().click();
+    at("Area18");
+    assert(advance().hidden);
+    field(".mc-row button").click();
+    follow().click(); advance().click();
+    assert(root.textContent.includes("Ruta finalizada"));
+    assert(field(".mr-trail").textContent.includes("Lorville · Area18"));
+    field(".mc-row button:last-child").click();
+    assert(!field(".mr-trail").textContent.includes("Lorville"));
+    assert(alerts.every(p => p.startsWith("Simulación.") && !p.includes("Area18")));
+    route.dispose(); controls.dispose(); root.remove();
+  });
+  await test("Galaxy: delayed catalogues cannot replace the active system, repeat requests coalesce", async () => {
+    const {createCollector}=await import("/assets/mfd/mission-collector.js");
+    const root=document.createElement("div");
+    const controls=ui.createWidgetUi({document,root,alive:()=>true});
+    const requests=[], finish={};
+    const panel=createCollector(controls,root,{
+      geography(system) {
+        requests.push(system);
+        return new Promise(resolve=>{finish[system]=()=>resolve({system, feeds:{}, places:4,
+          route:{...routing.demoMap(system),validSeconds:90}});});
+      },
+      async read() {return {records:[]};}
+    });
+    panel.update({state:"active",collectionRevision:"test",location:["Pyro"]},"SC");
+    const choose=name=>[...root.querySelectorAll("button")].find(b=>b.textContent===name).click();
+    choose("Nyx"); choose("Pyro"); choose("Nyx");
+    equal(requests,["Pyro","Nyx"]);
+    finish.Nyx();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    finish.Pyro();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    assert(root.querySelector('[aria-label="Origen en Nyx"]').textContent.includes("Theta"));
+    assert(!root.querySelector(".mr-panel").textContent.includes("Ruin Station"));
+    panel.dispose();controls.dispose();
+  });
+  await test("XYZ: responses stay scoped when changing system, refreshing or disposing", async () => {
+    const {createCollector}=await import("/assets/mfd/mission-collector.js");
+    const root=document.createElement("section");
+    const controls=ui.createWidgetUi({document,root,alive:()=>true});
+    const calls=[];
+    const panel=createCollector(controls,root,{
+      async geography(system){ return {system,feeds:{},places:0,pairs:0}; },
+      async read(){ return {revision:"r1",records:[]}; },
+      positions(system,refresh,signal) {
+        return new Promise(resolve=>calls.push({system,refresh,signal,resolve}));
+      }
+    });
+    const click=name=>[...root.querySelectorAll("button")].find(b=>b.textContent===name).click();
+    const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+    const shown=()=>root.querySelector("canvas").getAttribute("aria-label");
+    panel.update({state:"active",collectionRevision:"r1",location:["Pyro"]},"SC");
+    click("Nyx");
+    equal(calls.map(c=>[c.system,c.refresh]),[["Pyro",false],["Nyx",false]]);
+    calls[1].resolve(nyxXYZ); await tick();
+    calls[0].resolve(pyroXYZ); await tick();
+    equal(shown(),"Nyx · Atlas XYZ");
+    click("Actualizar XYZ · CitizenHQ");
+    equal([calls[2].system,calls[2].refresh],["Nyx",true]);
+    click("Pyro"); await tick();
+    equal(shown(),"Pyro · Atlas XYZ");
+    calls[2].resolve(positions); await tick();
+    equal(shown(),"Pyro · Atlas XYZ");
+    assert(!root.textContent.includes("No se pudo actualizar XYZ"));
+    panel.dispose();
+    assert(calls[3].signal.aborted);
+    calls[3].resolve(pyroXYZ); await tick();
+    equal(shown(),null);
+    controls.dispose();
+  });
+  await test("Mission Collector: scoped reads, suggestions, session edits and privacy", async () => {
+    const {createCollector} = await import("/assets/mfd/mission-collector.js");
+    const root = document.createElement("section");
+    const controls = ui.createWidgetUi({document, root, alive: () => true});
+    const edits = [], systems = [];
+    let reads = 0;
+    const panel = createCollector(controls, root, {
+      async geography(system) {
+        systems.push(system);
+        return {system, feeds: {orbits: {source:"unavailable"}}, places: 5, pairs:0, reference:0};
+      },
+      async read() {
+        reads++;
+        return {revision:"r1", current:1, records:[{id:1, at:100, title:"<img>", steps:[
+          {id:1, action:"pickup", destination:"Area18", confidence:"matched", candidates:[], text:"Collect"}
+        ]}]};
+      },
+      async edit(change) { edits.push(change); },
+    });
+    const sample = {state:"active", collectionRevision:"r1"};
+    panel.update(sample, "PREVIEW");
+    panel.update({...sample, restricted:true}, "SC");
+    equal(reads, 0);
+    panel.update(sample, "DEMO");
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+    await tick();
+    assert(root.textContent.includes("Recogida · Area18") && !root.querySelector("img"));
+    const previous = reads;
+    panel.update(sample, "DEMO");
+    equal(reads, previous);
+    equal(systems, ["Stanton"]);
+    root.querySelector("[data-step]").click();
+    root.querySelector("input").value = "Lorville";
+    panel.update({...sample, collectionRevision:"r2"}, "DEMO");
+    equal(root.querySelector("input").value, "Lorville");
+    root.querySelector(".mc-editor button").click();
+    await tick();
+    equal(edits, [{step:1, revision:"r1", action:"pickup", destination:"Lorville"}]);
+    panel.update({}, "SC");
+    assert(!root.textContent.includes("Area18") && root.querySelector("details").hidden);
+    panel.dispose(); controls.dispose();
+  });
+  await test("Bridge: three HUDs align after wrapping and release spacing when stacked", async () => {
+    const root = document.createElement("div");
+    root.className = "mfd-widget-grid";
+    root.style.cssText = "position:absolute;left:-4000px;width:1320px";
+    document.body.append(root);
+    const cards = new Map();
+    const widgets = ["flight", "ship", "quantum"].map((id, i) => {
+      const card = document.createElement("article");
+      card.className = "mfd-widget"; card.dataset.instrument = id;
+      const body = document.createElement("div");
+      body.className = "instrument-body";
+      for (const [name, height] of [["mfd-widget-header", 30 + i * 10], ["instrument-source", 22],
+        ["fd-toolbar", 40], ["fd-hud", 320 - i * 30], ["reading", 40 + i * 80]]) {
+        const el = document.createElement("div");
+        el.className = name; el.style.height = height + "px";
+        (name.startsWith("fd-") || name === "reading" ? body : card).append(el);
+      }
+      card.append(body); root.append(card); cards.set(id, card);
+      return { id };
+    });
+    const grid = { columns: 3, rows: 1, items: widgets.map(({id}, x) =>
+      ({widgetId:id, x, y:0, width:1, height:1})) };
+    const view = renderer.createLayoutRenderer({root});
+    const aligned = () => {
+      for (const selector of [".fd-toolbar", ".fd-hud", ".reading"]) {
+        const tops = [...root.querySelectorAll(selector)].map(el => el.getBoundingClientRect().top);
+        assert(Math.max(...tops) - Math.min(...tops) <= 1, selector);
+      }
+    };
+    try {
+      view.render(widgets, grid, cards); aligned();
+      root.querySelector(".fd-toolbar").style.height = "86px";
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      aligned();
+      root.style.width = "360px";
+      assert(view.render(widgets, grid, cards).fallback);
+      assert([...root.querySelectorAll(".fd-toolbar,.fd-hud")].every(el => !el.style.marginBottom));
+    } finally { view.clear(); root.remove(); }
+  });
   function node(tag = "div") {
     const listeners = new Map(), attributes = new Map();
     return { tag, children: [], dataset: {}, style: {}, attributes, listeners, value: "", textContent: "", hidden: false, disabled: false, checked: false,

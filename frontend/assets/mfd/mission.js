@@ -1,3 +1,5 @@
+import { createCollector } from "./mission-collector.js";
+
 // The server owns the observation journal. No game commands, storage or extra polling.
 const events = { tracked: "Seguimiento", updated: "Actualización", untracked: "Fin de seguimiento" };
 const clock = new Intl.DateTimeFormat("es-CL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -98,8 +100,8 @@ export function voiceControl(ui, root, synth = globalThis.speechSynthesis, Utter
   return { stop, say, silence };
 }
 
-export function mission({ ui, graphic, remember }) {
-  let voice;
+export function mission({ ui, graphic, remember }, missions) {
+  let voice, collector;
   graphic(root => {
     const headline = ui.node("strong", "mission-title");
     const giver = ui.node("span", "mw-source");
@@ -113,10 +115,12 @@ export function mission({ ui, graphic, remember }) {
     const title = ui.node("summary"), list = ui.node("ol");
     log.append(title, list);
     root.append(headline, giver, objective, metrics, bar, log);
+    if (remember && missions) collector = createCollector(ui, root, missions, phrase => voice?.say(phrase));
     if (remember) voice = voiceControl(ui, root);
     const nextAlert = missionAlerts();
     let lastHistory;
     return (data, { source } = {}) => {
+      collector?.update(data, source);
       const active = data.state === "active";
       headline.textContent = active ? data.title || "Contrato en seguimiento" :
         ({ idle: "Sin contrato en seguimiento", pending: "Recibiendo objetivo…" })[data.state] || "Sin lectura de contrato";
@@ -146,5 +150,5 @@ export function mission({ ui, graphic, remember }) {
       } else { nextAlert({}); voice?.silence(); }
     };
   });
-  return { dispose() { voice?.stop(); } };
+  return { dispose() { voice?.stop(); collector?.dispose(); } };
 }

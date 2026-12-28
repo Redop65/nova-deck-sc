@@ -30,6 +30,7 @@ from app.services.telemetry import MODES as TELEMETRY_MODES, TelemetryService, l
 from app.services.validation import validate_action
 from app.mfd.api import install_mfd_api
 from app.market.uex import Market
+from app.services.geography import Geography
 from app.mfd.ships import ShipRegistry
 from app.version import APP_VERSION
 
@@ -396,6 +397,7 @@ def create_app(
         return result
 
     app.state.ships = ShipRegistry(settings_path.parent, app.state.market)
+    app.state.geography = Geography(settings_path.parent, app.state.market)
     install_mfd_api(app)
     frontend = ROOT / "frontend"
     app.mount(
